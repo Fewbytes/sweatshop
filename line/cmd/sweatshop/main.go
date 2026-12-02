@@ -565,20 +565,15 @@ const (
 	// stationReadTimeout bounds reading a whole request, body included, so a
 	// stalled bundle upload cannot hold a connection and its temp file forever.
 	stationReadTimeout = 10 * time.Minute
-	// stationShutdownTimeout is how long in-flight requests (attest and merge
-	// run checks synchronously) get to finish after a shutdown signal.
+	// stationShutdownTimeout is how long in-flight attest and merge requests
+	// (they run checks synchronously) get to finish after a shutdown signal.
+	// Other routes are cancelled at once; see stationHTTPServer.
 	stationShutdownTimeout = 5 * time.Minute
 )
 
-// newStationHTTPServer returns the station API server. It sets no write
-// timeout: attest and merge run the line's checks synchronously.
-func newStationHTTPServer(addr string, handler http.Handler) *http.Server {
-	return &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: stationReadTimeout}
-}
-
 // serveUntilDone serves hs until ctx is done, then drains in-flight requests
-// for up to stationShutdownTimeout. It returns nil after a clean shutdown.
-func serveUntilDone(ctx context.Context, hs *http.Server) error {
+// for up to hs.shutdownTimeout. It returns nil after a clean shutdown.
+func serveUntilDone(ctx context.Context, hs *stationHTTPServer) error {
 	errc := make(chan error, 1)
 	go func() { errc <- hs.ListenAndServe() }()
 	select {
@@ -586,9 +581,10 @@ func serveUntilDone(ctx context.Context, hs *http.Server) error {
 		return err
 	case <-ctx.Done():
 	}
-	shutCtx, cancel := context.WithTimeout(context.Background(), stationShutdownTimeout)
+	shutCtx, cancel := context.WithTimeout(context.Background(), hs.shutdownTimeout)
 	defer cancel()
 	if err := hs.Shutdown(shutCtx); err != nil {
+		log.Printf("station api: graceful shutdown hit its %s deadline with requests in flight: %s", hs.shutdownTimeout, strings.Join(hs.inFlightRoutes(), ", "))
 		return fmt.Errorf("graceful shutdown: %w", err)
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {

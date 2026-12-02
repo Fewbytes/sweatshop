@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -885,6 +886,99 @@ func TestServeUntilDoneDrainsInFlightRequestOnCancel(t *testing.T) {
 	}
 	if err := <-served; err != nil {
 		t.Fatalf("serveUntilDone = %v, want nil", err)
+	}
+}
+
+// serveForTest starts hs on a free port and returns its address once it accepts connections.
+func serveForTest(t *testing.T, ctx context.Context, hs *stationHTTPServer) (string, <-chan error) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs.Addr = ln.Addr().String()
+	ln.Close()
+	served := make(chan error, 1)
+	go func() { served <- serveUntilDone(ctx, hs) }()
+	testwait.Until(t, 5*time.Second, "station server to accept connections", func() bool {
+		conn, err := net.Dial("tcp", hs.Addr)
+		if err == nil {
+			conn.Close()
+		}
+		return err == nil
+	})
+	return hs.Addr, served
+}
+
+func TestServeUntilDoneCancelsLongPollButWaitsForMerge(t *testing.T) {
+	pollStarted := make(chan struct{})
+	mergeStarted := make(chan struct{})
+	releaseMerge := make(chan struct{})
+	hs := newStationHTTPServer("", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/merge" {
+			close(mergeStarted)
+			<-releaseMerge
+			io.WriteString(w, "merged")
+			return
+		}
+		close(pollStarted)
+		<-r.Context().Done()
+		io.WriteString(w, "poll cancelled")
+	}))
+	ctx, cancel := context.WithCancel(context.Background())
+	addr, served := serveForTest(t, ctx, hs)
+	get := func(path string) <-chan string {
+		body := make(chan string, 1)
+		go func() {
+			resp, err := http.Get("http://" + addr + path)
+			if err != nil {
+				body <- err.Error()
+				return
+			}
+			defer resp.Body.Close()
+			b, _ := io.ReadAll(resp.Body)
+			body <- string(b)
+		}()
+		return body
+	}
+	poll, merge := get("/v1/channel/inbox"), get("/v1/merge")
+	<-pollStarted
+	<-mergeStarted
+	cancel()
+	if got := <-poll; got != "poll cancelled" {
+		t.Fatalf("long poll response = %q, want %q", got, "poll cancelled")
+	}
+	close(releaseMerge)
+	if got := <-merge; got != "merged" {
+		t.Fatalf("merge response = %q, want %q", got, "merged")
+	}
+	if err := <-served; err != nil {
+		t.Fatalf("serveUntilDone = %v, want nil", err)
+	}
+}
+
+func TestServeUntilDoneNamesRoutesStillInFlightAtDeadline(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
+	hs := newStationHTTPServer("", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-release
+	}))
+	hs.shutdownTimeout = time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	addr, served := serveForTest(t, ctx, hs)
+	go http.Get("http://" + addr + "/v1/attest")
+	<-started
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+	cancel()
+	if err := <-served; !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("serveUntilDone = %v, want deadline exceeded", err)
+	}
+	if want := "GET /v1/attest"; !strings.Contains(logs.String(), want) {
+		t.Fatalf("shutdown log %q does not name in-flight route %q", logs.String(), want)
 	}
 }
 
