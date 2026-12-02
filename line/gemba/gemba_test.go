@@ -54,6 +54,10 @@ func (f *labelledBeads) Release(_ context.Context, id, _ string) error {
 
 func (f *labelledBeads) CommentCount(context.Context, string) (int, error) { return 0, nil }
 
+func (f *labelledBeads) Comments(context.Context, string) ([]string, error) { return nil, nil }
+
+func (f *labelledBeads) OpenChildren(context.Context, string) (int, error) { return 0, nil }
+
 func (f *labelledBeads) Claimed(context.Context, string) ([]maker.Bead, error) { return nil, nil }
 
 func (f *labelledBeads) GiveUp(_ context.Context, id, _ string, _ bool) error {

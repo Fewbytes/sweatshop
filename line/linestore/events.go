@@ -11,12 +11,14 @@ import (
 type EventKind string
 
 const (
-	EventOffer      EventKind = "offer"
-	EventClaim      EventKind = "claim"
-	EventRelease    EventKind = "release"
-	EventLabel      EventKind = "label"
-	EventGiveUp     EventKind = "give-up"
-	EventClose      EventKind = "close"
+	EventOffer   EventKind = "offer"
+	EventClaim   EventKind = "claim"
+	EventRelease EventKind = "release"
+	EventLabel   EventKind = "label"
+	EventGiveUp  EventKind = "give-up"
+	EventClose   EventKind = "close"
+	// EventResolve records a maker closing a card whose work is already done.
+	EventResolve    EventKind = "resolve"
 	EventReap       EventKind = "reap"
 	EventSubmit     EventKind = "submit"
 	EventMerge      EventKind = "merge"

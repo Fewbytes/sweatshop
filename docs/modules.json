@@ -1196,8 +1196,8 @@
         "Mandate",
         "Prompt"
       ],
-      "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 71,
+      "hidden_coupling_ratio": 0.25,
+      "hotspot_rank": 72,
       "imported_by": [
         "line/cmd/sweatshop"
       ],
@@ -1210,7 +1210,7 @@
         "line/station"
       ],
       "lcom4": 1,
-      "measured_at_commit": "3abbff81bcd710f8774b1be7956957998cf6ee9c",
+      "measured_at_commit": "07bb65d68c944abbbaf996996c755f765951e5a0",
       "purpose": "Package gemba configures the maker runner as a Gemba station: it claims"
     },
     "line/gitx": {
@@ -1513,7 +1513,7 @@
       "purpose": "Package linelog redacts secrets from line component logs."
     },
     "line/linestore": {
-      "entry_point_count": 33,
+      "entry_point_count": 34,
       "entry_points": [
         "Event",
         "EventAcceptanceAnswer",
@@ -1528,8 +1528,8 @@
         "EventLabel",
         "EventMerge"
       ],
-      "hidden_coupling_ratio": 0.333,
-      "hotspot_rank": 19,
+      "hidden_coupling_ratio": 0.5,
+      "hotspot_rank": 17,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/heijunka",
@@ -1539,7 +1539,7 @@
         "line/report"
       ],
       "lcom4": 1,
-      "measured_at_commit": "87fb48747326259c719a27da09fc6cd8ae71ee84",
+      "measured_at_commit": "07bb65d68c944abbbaf996996c755f765951e5a0",
       "purpose": "Package linestore is the line's master database: witness runs, per-test"
     },
     "line/maker": {
@@ -1558,8 +1558,8 @@
         "DefaultMaxAttempts",
         "DefaultSettleRetryWait"
       ],
-      "hidden_coupling_ratio": 0.4,
-      "hotspot_rank": 6,
+      "hidden_coupling_ratio": 0.25,
+      "hotspot_rank": 5,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/gemba",
@@ -1576,8 +1576,8 @@
         "line/linedir",
         "line/station"
       ],
-      "lcom4": 2,
-      "measured_at_commit": "d586f0e121c5d4e88e046f8d33939f585af123d9",
+      "lcom4": 1,
+      "measured_at_commit": "07bb65d68c944abbbaf996996c755f765951e5a0",
       "purpose": "Package maker runs a Maker station: a host-side loop that takes a ready"
     },
     "line/mirror": {
@@ -1743,7 +1743,7 @@
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
-      "entry_point_count": 118,
+      "entry_point_count": 119,
       "entry_points": [
         "APIError",
         "AcceptanceAccepted",
@@ -1789,7 +1789,7 @@
         "line/witness"
       ],
       "lcom4": 2,
-      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
+      "measured_at_commit": "07bb65d68c944abbbaf996996c755f765951e5a0",
       "purpose": "Package station is the station API: the only way containerized agents reach"
     },
     "line/testhygiene": {

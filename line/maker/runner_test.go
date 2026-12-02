@@ -130,11 +130,12 @@ func TestLanded(t *testing.T) {
 	}
 }
 
-// I4: a Bead trailer planted on master before the run must not close the bead.
-func TestOncePlantedTrailerDoesNotClose(t *testing.T) {
+// A card with open children is not done because master names it in a trailer:
+// the trailer may be one child's partial land.
+func TestOnceTrailerOnMasterDoesNotCloseCardWithOpenChildren(t *testing.T) {
 	bare, work := remote(t)
-	commit(t, work, "other card\n\nBead: b-1")
-	fb := &fakeBeads{ready: []Bead{{ID: "b-1", Priority: 1}}}
+	commit(t, work, "partial\n\nBead: b-1")
+	fb := &fakeBeads{ready: []Bead{{ID: "b-1", Priority: 1}}, openChildren: map[string]int{"b-1": 1}}
 	r := newRunner(t, bare, fb, &fakeEngine{})
 	if _, err := r.Once(context.Background()); err != nil {
 		t.Fatal(err)
@@ -238,6 +239,22 @@ type fakeBeads struct {
 	failRelease, failClose int
 	// refuse lists cards whose claim the station answers with 409.
 	refuse map[string]bool
+	// commentTexts is what Comments reports.
+	commentTexts []string
+	// openChildren is how many open children each card has.
+	openChildren map[string]int
+}
+
+func (f *fakeBeads) Comments(context.Context, string) ([]string, error) { return f.commentTexts, nil }
+
+func (f *fakeBeads) OpenChildren(_ context.Context, id string) (int, error) {
+	return f.openChildren[id], nil
+}
+
+// comment acts as an agent posting text on its card during a run.
+func (f *fakeBeads) comment(text string) {
+	f.commentTexts = append(f.commentTexts, text)
+	f.comments = len(f.commentTexts)
 }
 
 // noReportNote is what a release note ends with when the run left no
@@ -1004,5 +1021,84 @@ func TestOnceTellsStationsTheLinesStationURLAndExplicitURLWins(t *testing.T) {
 	}
 	if got := fe.specs[1].Env["SWEATSHOP_LINE_URL"]; got != "http://example.test:9" {
 		t.Fatalf("SWEATSHOP_LINE_URL = %q, want the explicit url", got)
+	}
+}
+
+func TestOnceClosesCardWhoseWorkIsAlreadyOnMasterWithoutRunningOrCountingAnAttempt(t *testing.T) {
+	bare, work := remote(t)
+	commit(t, work, "the work\n\nBead: b-1")
+	sha := head(t, bare)
+	commit(t, work, "later")
+	fb := &fakeBeads{ready: []Bead{{ID: "b-1", Priority: 1}}}
+	fe := &fakeEngine{}
+	r := newRunner(t, bare, fb, fe)
+	if _, err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"ready line", "claim b-1 maker-1", "close b-1 already landed via " + sha}
+	if !reflect.DeepEqual(fb.calls, want) || len(fe.specs) != 0 || r.attempts["b-1"] != 0 {
+		t.Fatalf("calls = %q, runs = %d, attempts = %d; want %q, no run, no attempt", fb.calls, len(fe.specs), r.attempts["b-1"], want)
+	}
+}
+
+func TestOnceClosesCardWhoseWorkLandedWhileTheRunFoundNothingToChange(t *testing.T) {
+	bare, work := remote(t)
+	fb := &fakeBeads{ready: []Bead{{ID: "b-1", Priority: 1}}}
+	var sha string
+	fe := &fakeEngine{run: func(ContainerSpec) (int, error) {
+		// Another maker's commit for this card lands before the run ends and
+		// before pre could have seen it.
+		commit(t, work, "the work\n\nBead: b-1")
+		sha = head(t, bare)
+		return 1, nil
+	}}
+	r := newRunner(t, bare, fb, fe)
+	if _, err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if last := fb.calls[len(fb.calls)-1]; last != "close b-1 landed via line" {
+		t.Fatalf("calls = %q (work in %s), want the card closed", fb.calls, sha)
+	}
+}
+
+func TestOnceRunThatReportsWorkAlreadyDoneIsNotAnAttempt(t *testing.T) {
+	bare, _ := remote(t)
+	fb := &fakeBeads{ready: []Bead{{ID: "b-1", Priority: 1}}}
+	fe := &fakeEngine{run: func(ContainerSpec) (int, error) {
+		fb.comment("Nothing to change: this is already done on master.")
+		return 0, nil
+	}}
+	r := newRunner(t, bare, fb, fe)
+	r.MaxAttempts = 1
+	if _, err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := "release b-1 maker run ended without landing (exit 0); the agent commented that the work is already done: not counted as an attempt"
+	if last := fb.calls[len(fb.calls)-1]; last != want {
+		t.Fatalf("last call = %q, want %q (no give-up)", last, want)
+	}
+}
+
+func TestOnceCommentThatDoesNotSayDoneStillCountsAsAnAttempt(t *testing.T) {
+	bare, _ := remote(t)
+	fb := &fakeBeads{ready: []Bead{{ID: "b-1", Priority: 1}}}
+	fe := &fakeEngine{run: func(ContainerSpec) (int, error) {
+		fb.comment("CI keeps failing on the lint step.")
+		return 1, nil
+	}}
+	r := newRunner(t, bare, fb, fe)
+	r.MaxAttempts = 1
+	if _, err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if last := fb.calls[len(fb.calls)-1]; last != "giveup b-1" {
+		t.Fatalf("calls = %q, want a give-up", fb.calls)
+	}
+}
+
+func TestPromptTellsAgentToResolveACardWhoseWorkIsAlreadyDone(t *testing.T) {
+	p := Prompt(Bead{ID: "b-7", Title: "t"}, "")
+	if !strings.Contains(p, "`sweatshop line resolve b-7 --commit <sha> --reason <text>`") || !strings.Contains(p, "do not submit an empty commit, give up or retry") {
+		t.Fatalf("prompt lacks the resolve step:\n%s", p)
 	}
 }

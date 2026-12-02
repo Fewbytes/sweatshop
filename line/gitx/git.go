@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -594,9 +595,48 @@ func (r Repo) Trailer(ctx context.Context, commit, key string) ([]string, error)
 	if err != nil {
 		return nil, err
 	}
+	return trailerValues(message, key), nil
+}
+
+// CommitWithTrailer returns the newest commit reachable from rev whose
+// trailer key has value (Trailer's rules), or "" when none does. It walks the
+// whole history in one pass.
+func (r Repo) CommitWithTrailer(ctx context.Context, rev, key, value string) (string, error) {
+	if !trailerKey.MatchString(key) {
+		return "", fmt.Errorf("invalid trailer key %q", key)
+	}
+	repo, err := r.open(ctx)
+	if err != nil {
+		return "", err
+	}
+	tip, err := resolveCommit(repo, rev)
+	if err != nil {
+		return "", err
+	}
+	iter, err := repo.Log(&git.LogOptions{From: tip.Hash, Order: git.LogOrderCommitterTime})
+	if err != nil {
+		return "", err
+	}
+	found := errors.New("found")
+	var hit string
+	err = iter.ForEach(func(c *object.Commit) error {
+		if slices.Contains(trailerValues(strings.TrimSpace(c.Message), key), value) {
+			hit = c.Hash.String()
+			return found
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, found) {
+		return "", err
+	}
+	return hit, nil
+}
+
+// trailerValues is Trailer on an already trimmed message.
+func trailerValues(message, key string) []string {
 	paragraphs := strings.Split(message, "\n\n")
 	if len(paragraphs) < 2 {
-		return nil, nil
+		return nil
 	}
 	var values []string
 	matching := false
@@ -609,7 +649,7 @@ func (r Repo) Trailer(ctx context.Context, commit, key string) ([]string, error)
 		}
 		m := trailerLine.FindStringSubmatch(line)
 		if m == nil {
-			return nil, nil
+			return nil
 		}
 		matching = strings.EqualFold(m[1], key)
 		if matching {
@@ -619,7 +659,7 @@ func (r Repo) Trailer(ctx context.Context, commit, key string) ([]string, error)
 	for i := range values {
 		values[i] = strings.TrimSpace(values[i])
 	}
-	return values, nil
+	return values
 }
 
 // WriteTreeWithBlob stores a tree holding the single file name -> blob and

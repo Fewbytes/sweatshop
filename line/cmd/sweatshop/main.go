@@ -69,6 +69,8 @@ const usage = `usage:
                                         have this station's witness check rev
   sweatshop line merge [--rev HEAD] [--repo .]
                                         check rev and submit it to the merge guard
+  sweatshop line resolve ID --commit SHA --reason TEXT
+                                        maker: close the card you hold because its work is already on master in SHA (a card labelled line-resolved-noop may omit --commit); the card is labelled line-resolved-noop and the viceroy audits it
   sweatshop line status                 print the line's master and andon state
   sweatshop line usage --card ID (--tokens N | --claude-output FILE)
                                         report tokens this station spent on a card, counted against the constitution's token budgets; with --claude-output, read the tokens from a claude -p --output-format json result and print its text
@@ -171,6 +173,8 @@ func runLine(args []string, stdout io.Writer) error {
 		return lineServe(args[1:], stdout)
 	case args[0] == "attest" || args[0] == "merge":
 		return lineSubmit(args[0], args[1:], stdout)
+	case args[0] == "resolve":
+		return lineResolve(args[1:], stdout)
 	case args[0] == "usage":
 		return lineUsage(args[1:], stdout)
 	case args[0] == "stats":
@@ -1384,6 +1388,30 @@ func lineCIStats(args []string, stdout io.Writer) error {
 	}
 	_, err = io.WriteString(stdout, cistats.CheckText(sums))
 	return err
+}
+
+// lineResolve implements `line resolve ID --commit SHA --reason TEXT`. The ID
+// comes first, as in `line cards label`, because flag parsing stops at it.
+func lineResolve(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("line resolve", flag.ContinueOnError)
+	commit := fs.String("commit", "", "master commit that already did the card's work")
+	reason := fs.String("reason", "", "why the card needs no further work")
+	if len(args) == 0 {
+		return errors.New(usage)
+	}
+	id := args[0]
+	if err := parseWithoutOperands(fs, args[1:]); err != nil {
+		return err
+	}
+	c, err := lineClient()
+	if err != nil {
+		return err
+	}
+	if err := c.CardResolve(context.Background(), id, *commit, *reason); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "resolved %s\n", id)
+	return nil
 }
 
 // lineSync implements `line sync`.

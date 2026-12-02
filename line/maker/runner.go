@@ -50,6 +50,10 @@ type Beads interface {
 	GiveUp(ctx context.Context, id, reason string, escalateToKing bool) error
 	// Claimed lists the in_progress cards assigned to agent.
 	Claimed(ctx context.Context, agent string) ([]Bead, error)
+	// Comments lists the texts of the card's comments, oldest first.
+	Comments(ctx context.Context, id string) ([]string, error)
+	// OpenChildren is how many children of the card are not closed.
+	OpenChildren(ctx context.Context, id string) (int, error)
 }
 
 // GaveUpLabel marks a bead the maker failed to land MaxAttempts times.
@@ -222,6 +226,52 @@ func Landed(ctx context.Context, remote gitx.Repo, beadID, pre string) (bool, er
 		}
 	}
 	return false, nil
+}
+
+// alreadyDoneComment matches an agent comment saying the card's work needs no
+// change. A run that ended on such a comment found nothing to do; retrying it
+// cannot make progress, so it is not an attempt.
+var alreadyDoneComment = regexp.MustCompile(`(?i)\balready (done|landed|on master|implemented|resolved|fixed)\b`)
+
+// landedInHistory returns a commit on remote's master, however old, whose
+// trailer says `Bead: <id>`, or "" when there is none. Unlike Landed it does
+// not look only at the commits of one run: it finds the work of an earlier run
+// that the runner never saw (a lost settle, a restart).
+func landedInHistory(ctx context.Context, remote gitx.Repo, beadID string) (string, error) {
+	return remote.CommitWithTrailer(ctx, "refs/heads/master", BeadTrailer, beadID)
+}
+
+// closeIfLandedBefore closes the card when master already carries its work and
+// it has no open children (a parent whose children are open is not done). It
+// reports whether it closed the card.
+func (r *Runner) closeIfLandedBefore(ctx context.Context, id string) (bool, error) {
+	var sha string
+	err := r.settleStep(ctx, id, "search master history", func() (err error) {
+		sha, err = landedInHistory(ctx, gitx.Repo{Dir: r.Line.Remote}, id)
+		return err
+	})
+	if err != nil {
+		return false, r.escalateUnsettled(ctx, id, err)
+	}
+	if sha == "" {
+		return false, nil
+	}
+	var open int
+	if err := r.settleStep(ctx, id, "list children", func() (err error) {
+		open, err = r.Beads.OpenChildren(ctx, id)
+		return err
+	}); err != nil {
+		return false, r.escalateUnsettled(ctx, id, err)
+	}
+	if open > 0 {
+		r.logf("%s: master has %s but %d children are open; not closing", id, sha, open)
+		return false, nil
+	}
+	r.logf("%s: already landed via %s", id, sha)
+	if err := r.settleStep(ctx, id, "close", func() error { return r.Beads.Close(ctx, id, "already landed via "+sha) }); err != nil {
+		return false, r.escalateUnsettled(ctx, id, err)
+	}
+	return true, nil
 }
 
 // SignalCause is the context cause to cancel with when a signal ends the
@@ -433,6 +483,10 @@ func (r *Runner) Once(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("claim %s: %w", b.ID, err)
 	}
 	r.logf("claimed %s: %s", b.ID, b.Title)
+	if closed, err := r.closeIfLandedBefore(ctx, b.ID); closed || err != nil {
+		r.lastLanded = closed
+		return true, err
+	}
 
 	url := r.URL
 	if url == "" {
@@ -507,20 +561,6 @@ func (r *Runner) Once(ctx context.Context) (bool, error) {
 		note = fmt.Sprintf("maker run ended without landing: container engine error: %v", runErr)
 		counts = false
 	}
-	giveUp := false
-	if counts {
-		if r.attempts == nil {
-			r.attempts = map[string]int{}
-		}
-		r.attempts[b.ID]++
-		n, limit := r.attempts[b.ID], r.maxAttempts()
-		note += fmt.Sprintf(" [attempt %d/%d]", n, limit)
-		if n >= limit {
-			giveUp = true
-			note += "; giving up: labelled " + GaveUpLabel
-		}
-	}
-
 	// Settle even when interrupted, so a stopped runner does not leave the
 	// card claimed by nobody who is working it.
 	settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
@@ -542,6 +582,27 @@ func (r *Runner) Once(ctx context.Context) (bool, error) {
 		}
 		return true, errors.Join(runErr, err)
 	}
+	if closed, err := r.closeIfLandedBefore(settle, b.ID); closed || err != nil {
+		r.lastLanded = closed
+		return true, errors.Join(runErr, err)
+	}
+	if counts && r.reportedAlreadyDone(settle, b.ID, commentsBefore, commentsBeforeErr) {
+		counts = false
+		note += "; the agent commented that the work is already done: not counted as an attempt"
+	}
+	giveUp := false
+	if counts {
+		if r.attempts == nil {
+			r.attempts = map[string]int{}
+		}
+		r.attempts[b.ID]++
+		n, limit := r.attempts[b.ID], r.maxAttempts()
+		note += fmt.Sprintf(" [attempt %d/%d]", n, limit)
+		if n >= limit {
+			giveUp = true
+			note += "; giving up: labelled " + GaveUpLabel
+		}
+	}
 	if counts {
 		// Interrupted, cord-pulled and engine-failed runs are not the agent giving up.
 		note += r.missingReportTail(settle, b.ID, commentsBefore, commentsBeforeErr, tail)
@@ -557,6 +618,21 @@ func (r *Runner) Once(ctx context.Context) (bool, error) {
 		return true, errors.Join(runErr, r.Beads.GiveUp(settle, b.ID, note, slices.Contains(b.Labels, "andon")))
 	}
 	return true, runErr
+}
+
+// reportedAlreadyDone reports whether the agent commented, during the run,
+// that the card's work is already done. Comments that cannot be read count as
+// no report: the run then counts as an attempt, as it always did.
+func (r *Runner) reportedAlreadyDone(ctx context.Context, id string, before int, beforeErr error) bool {
+	if beforeErr != nil {
+		return false
+	}
+	comments, err := r.Beads.Comments(ctx, id)
+	if err != nil {
+		r.logf("%s: read comments: %v", id, err)
+		return false
+	}
+	return before <= len(comments) && slices.ContainsFunc(comments[before:], alreadyDoneComment.MatchString)
 }
 
 // failureTailBytes bounds how much of a run's output the runner puts on a
@@ -734,18 +810,64 @@ func (b BeadsCLI) Release(ctx context.Context, id, note string) error {
 
 // CommentCount counts the entries `bd comments <id> --json` lists.
 func (b BeadsCLI) CommentCount(ctx context.Context, id string) (int, error) {
+	texts, err := b.Comments(ctx, id)
+	return len(texts), err
+}
+
+// Comments lists the texts `bd comments <id> --json` prints.
+func (b BeadsCLI) Comments(ctx context.Context, id string) ([]string, error) {
 	if err := checkID(id); err != nil {
-		return 0, err
+		return nil, err
 	}
 	out, err := b.bd(ctx, "comments", id, "--json")
 	if err != nil {
+		return nil, err
+	}
+	var comments []cardComment
+	if err := json.Unmarshal(out, &comments); err != nil {
+		return nil, fmt.Errorf("parse comments of %s: %w", id, err)
+	}
+	return commentTexts(comments), nil
+}
+
+// OpenChildren counts the children `bd list --parent <id>` shows that are not closed.
+func (b BeadsCLI) OpenChildren(ctx context.Context, id string) (int, error) {
+	if err := checkID(id); err != nil {
 		return 0, err
 	}
-	var comments []json.RawMessage
-	if err := json.Unmarshal(out, &comments); err != nil {
-		return 0, fmt.Errorf("parse comments of %s: %w", id, err)
+	out, err := b.bd(ctx, "list", "--parent", id, "--limit", "0", "--json")
+	if err != nil {
+		return 0, err
 	}
-	return len(comments), nil
+	return countOpenCards(out)
+}
+
+// cardComment is one entry of a card's comments as bd and the station print them.
+type cardComment struct {
+	Text string `json:"text"`
+}
+
+func commentTexts(comments []cardComment) []string {
+	texts := make([]string, len(comments))
+	for i, c := range comments {
+		texts[i] = c.Text
+	}
+	return texts
+}
+
+// countOpenCards counts the cards in a list whose status is not "closed".
+func countOpenCards(list []byte) (int, error) {
+	var rows []struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(list, &rows); err != nil {
+		return 0, fmt.Errorf("parse card list: %w", err)
+	}
+	return len(slices.DeleteFunc(rows, func(row struct {
+		Status string `json:"status"`
+	}) bool {
+		return row.Status == "closed"
+	})), nil
 }
 
 // GiveUp comments reason and adds GaveUpLabel; Ready and Pick then skip the bead.
@@ -797,29 +919,44 @@ func (a APICards) Release(ctx context.Context, id, note string) error {
 	return a.Client.CardRelease(ctx, id, note)
 }
 
-// CommentCount reads the "comments" the line attaches to a shown card, which
-// is an issue object or a one-element array.
+// CommentCount is the number of comments Comments lists.
 func (a APICards) CommentCount(ctx context.Context, id string) (int, error) {
+	texts, err := a.Comments(ctx, id)
+	return len(texts), err
+}
+
+// Comments reads the "comments" the line attaches to a shown card, which is an
+// issue object or a one-element array.
+func (a APICards) Comments(ctx context.Context, id string) ([]string, error) {
 	raw, err := a.Client.CardShow(ctx, id)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	var issues []struct {
-		Comments []json.RawMessage `json:"comments"`
+		Comments []cardComment `json:"comments"`
 	}
 	if json.Unmarshal(raw, &issues) != nil {
 		var one struct {
-			Comments []json.RawMessage `json:"comments"`
+			Comments []cardComment `json:"comments"`
 		}
 		if err := json.Unmarshal(raw, &one); err != nil {
-			return 0, fmt.Errorf("parse card %s: %w", id, err)
+			return nil, fmt.Errorf("parse card %s: %w", id, err)
 		}
-		return len(one.Comments), nil
+		return commentTexts(one.Comments), nil
 	}
 	if len(issues) == 0 {
-		return 0, fmt.Errorf("card %s not found", id)
+		return nil, fmt.Errorf("card %s not found", id)
 	}
-	return len(issues[0].Comments), nil
+	return commentTexts(issues[0].Comments), nil
+}
+
+// OpenChildren counts the children of the card the line lists that are not closed.
+func (a APICards) OpenChildren(ctx context.Context, id string) (int, error) {
+	out, err := a.Client.CardsList(ctx, station.ListFilter{Parent: id})
+	if err != nil {
+		return 0, err
+	}
+	return countOpenCards(out)
 }
 
 // Claimed filters the in_progress list by assignee itself: the route has no

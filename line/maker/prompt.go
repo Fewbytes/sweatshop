@@ -87,7 +87,14 @@ func RolePrompt(role, mandate string, b Bead, andonEvent string) string {
    Submit at most %d times in total.
 5. Never edit files outside the repository in /work. Never try to reach the
    line by any other means than `+"`sweatshop line`"+` (no pushing, no other hosts).
-6. Stop when the commit merged or after %d failed submissions. Before you
+6. If the card's work is already done (on master from an earlier card, a
+   duplicate of another card, or a verification card whose evidence is
+   posted), do not submit an empty commit, give up or retry. Resolve it:
+   `+"`sweatshop line resolve %s --commit <sha> --reason <text>`"+`, where <sha> is
+   the full master commit that did the work. A card labelled line-resolved-noop
+   may omit --commit. The line checks the commit is on master, closes the
+   card and records the resolution for the viceroy to audit.
+7. Stop when the commit merged or after %d failed submissions. Before you
    stop without a merge, post a failure report on your card:
    `+"`sweatshop line cards comment %s`"+` with the text on stdin. Say why you gave up:
    what you tried, what failed (quote the evidence), and what the next worker
@@ -96,7 +103,7 @@ func RolePrompt(role, mandate string, b Bead, andonEvent string) string {
    RESULT: merged <sha>
    or
    RESULT: gave-up <reason>
-`, role, indent(trailers, "   "), maxSubmissions, maxSubmissions, b.ID)
+`, role, indent(trailers, "   "), maxSubmissions, b.ID, maxSubmissions, b.ID)
 	guide, _ := guidance.For(role)
 	fmt.Fprintf(&p, "\nCode quality guide (applies to every change you make):\n\n%s\n", guide)
 	return p.String()

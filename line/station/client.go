@@ -373,6 +373,16 @@ func (c Client) CardGiveUp(ctx context.Context, id, reason string, escalateToKin
 	}{reason, escalateToKing})
 }
 
+// CardResolve closes a card the station holds because its work is already
+// done (maker only). commit is the master commit that did it; empty is
+// accepted only for a card labelled LabelResolvedNoop.
+func (c Client) CardResolve(ctx context.Context, id, commit, reason string) error {
+	return c.cardAction(ctx, id, "resolve", struct {
+		Commit string `json:"commit,omitempty"`
+		Reason string `json:"reason"`
+	}{commit, reason})
+}
+
 // CardOffer labels the card for the line or proposes it (viceroy only).
 func (c Client) CardOffer(ctx context.Context, id string) ([]byte, error) {
 	return c.do(ctx, http.MethodPost, "/v1/cards/"+url.PathEscape(id)+"/offer", nil, nil, nil)

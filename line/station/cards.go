@@ -35,6 +35,10 @@ const (
 	// LabelGaveUp marks a card a maker failed to land repeatedly. An operator
 	// removes it (`bd label remove <id> line-gave-up`) to retry.
 	LabelGaveUp = "line-gave-up"
+	// LabelResolvedNoop marks a card a maker closed as already done (resolve).
+	// Created with it, a verification card lets a maker resolve it without a
+	// commit; the viceroy audits and reopens the cards that carry it.
+	LabelResolvedNoop = "line-resolved-noop"
 )
 
 var (
@@ -248,6 +252,7 @@ var cardActions = map[string][]string{
 	"close":    {makerRole, viceroyRole},
 	"release":  {makerRole},
 	"give-up":  {makerRole},
+	"resolve":  {makerRole},
 	"labels":   {viceroyRole},
 }
 
@@ -513,9 +518,10 @@ var settleEvents = map[string]linestore.EventKind{
 	"close":   linestore.EventClose,
 	"release": linestore.EventRelease,
 	"give-up": linestore.EventGiveUp,
+	"resolve": linestore.EventResolve,
 }
 
-// settle runs a maker's claim, close, release or give-up. The caller must
+// settle runs a maker's claim, close, release, give-up or resolve. The caller must
 // hold the claim (give-up also runs after release, so an unclaimed card
 // passes): the station container holds the same maker token as its runner,
 // and must not touch other cards.
@@ -534,8 +540,9 @@ func (s *Server) settle(w http.ResponseWriter, r *http.Request, cards Cards, st 
 	var body struct {
 		Reason         string `json:"reason"`
 		EscalateToKing bool   `json:"escalate_to_king"`
+		Commit         string `json:"commit"`
 	}
-	if action == "close" || action == "release" || action == "give-up" {
+	if action == "close" || action == "release" || action == "give-up" || action == "resolve" {
 		if err := decodeBody(w, r, &body); err != nil {
 			return "", err
 		}
@@ -554,6 +561,9 @@ func (s *Server) settle(w http.ResponseWriter, r *http.Request, cards Cards, st 
 		}
 	case "release":
 		err = cards.Release(ctx, id, st.AgentID, body.Reason)
+	case "resolve":
+		err = s.resolveCard(ctx, cards, st, id, body.Commit, body.Reason)
+		body.Reason = resolveEventDetail(body.Commit, body.Reason)
 	case "give-up":
 		err = cards.Comment(ctx, id, "gave up: "+body.Reason)
 		if err == nil {
@@ -569,6 +579,53 @@ func (s *Server) settle(w http.ResponseWriter, r *http.Request, cards Cards, st 
 	s.recordEvent(ctx, st, settleEvents[action], id, body.Reason)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	return action + " " + id, nil
+}
+
+var commitIDRe = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+func resolveEventDetail(commit, reason string) string {
+	if commit == "" {
+		return reason
+	}
+	return reason + " (work in " + commit + ")"
+}
+
+// resolveCard closes a card whose work is already done, for the claim holder.
+// With a commit, the commit must be on master; without, the card must already
+// carry LabelResolvedNoop (a verification card), because a bare reason is
+// otherwise exactly the unchecked claim that hid unfinished work. The card gets
+// LabelResolvedNoop and an audit comment so the viceroy can find and reopen it.
+func (s *Server) resolveCard(ctx context.Context, cards Cards, st *Station, id, commit, reason string) error {
+	if commit == "" {
+		labels, err := showCardLabels(ctx, cards, id)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(labels, LabelResolvedNoop) {
+			return fail(http.StatusConflict, "card %s is not a verification card (no label %s): pass --commit with the master commit that did the work, or give up with a failure report", id, LabelResolvedNoop)
+		}
+	} else {
+		if !commitIDRe.MatchString(commit) {
+			return fail(http.StatusBadRequest, "commit %q: want a full 40 or 64 digit hex commit ID", commit)
+		}
+		onMaster, err := s.alreadyLanded(ctx, commit)
+		if err != nil {
+			return err
+		}
+		if !onMaster {
+			return fail(http.StatusConflict, "commit %s is not reachable from master: resolve names a commit that already landed; submit your change with `sweatshop line merge` instead", commit)
+		}
+	}
+	if err := cards.Comment(ctx, id, fmt.Sprintf("resolved by %s (%s): %s", st.Name, st.Role, resolveEventDetail(commit, reason))); err != nil {
+		return err
+	}
+	if err := cards.AddLabel(ctx, id, LabelResolvedNoop); err != nil {
+		return err
+	}
+	if err := cards.Close(ctx, id, st.AgentID, "resolved: "+resolveEventDetail(commit, reason)); err != nil {
+		return err
+	}
+	return s.revokeEpicApproval(id)
 }
 
 // claimWithinBudget claims a card for the station's agent unless the role's
