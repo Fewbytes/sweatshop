@@ -97,6 +97,18 @@ func TestActuatorRollsBackOnHealthFailureAndDoesNotRetry(t *testing.T) {
 	}
 }
 
+func TestActuatorStampsTargetOnEveryOutcome(t *testing.T) {
+	api, b := &fakeAPI{want: rel(c2)}, &fakeBackend{cur: *rel(c1), healthy: true}
+	a := newActuator(api, b)
+	a.Target = "eu-prod"
+	if err := a.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(api.reports) != 1 || api.reports[0].Target != "eu-prod" {
+		t.Fatalf("reports %+v", api.reports)
+	}
+}
+
 func TestActuatorApplyFailureAndFailedRollback(t *testing.T) {
 	api, b := &fakeAPI{want: rel(c2)}, &fakeBackend{cur: *rel(c1), applyErr: errors.New("boom"), rollbackE: errors.New("stuck")}
 	err := newActuator(api, b).Once(context.Background())

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -92,6 +93,30 @@ func (c Chain) Read(name string) (string, error) {
 		return v, err
 	}
 	return "", ErrNotFound
+}
+
+var deployTargetRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// DeployTargetCred is the credential name for one deploy target of the line.
+// Each target has its own credential, so a leak from one target gives no
+// access to another.
+func DeployTargetCred(target string) (string, error) {
+	if !deployTargetRe.MatchString(target) {
+		return "", fmt.Errorf("deploy target %q must match %s", target, deployTargetRe)
+	}
+	return "deploy-" + target + ".cred", nil
+}
+
+// DeployCredDir is the subdirectory of the line directory that holds target
+// credentials, apart from the model and Discord secrets.
+const DeployCredDir = "deploy-credentials"
+
+// ForDeployer is the deployer's lookup order: systemd credential, then a file
+// in <lineDir>/deploy-credentials. There is no environment source, so a
+// station or serve process that inherits a variable cannot hold a target
+// credential, and only the deployer unit is given LoadCredential= for it.
+func ForDeployer(lineDir string) Source {
+	return Chain{SystemdCredential{}, File{Dir: filepath.Join(lineDir, DeployCredDir)}}
 }
 
 // ForLine is the line's standard lookup order: systemd credential, then

@@ -73,14 +73,14 @@ type Storage struct {
 // release and how the deployer applies it. Zero means deploy is not set up.
 type Deploy struct {
 	Backend    string   `toml:"backend"`    // launchd or k8s
+	Target     string   `toml:"target"`     // target name, recorded per deploy and naming its credential; default "line"
 	URL        string   `toml:"url"`        // line API as the deployer reaches it
 	Image      string   `toml:"image"`      // release image repository (container backends)
 	Dockerfile string   `toml:"dockerfile"` // in the commit, default station/Dockerfile.line
 	Dir        string   `toml:"dir"`        // launchd: deploy directory
 	Domain     string   `toml:"domain"`     // launchd: e.g. gui/501
 	Labels     []string `toml:"labels"`     // launchd: labels the deployer may kickstart
-	API        string   `toml:"api"`        // k8s: API server URL
-	TokenFile  string   `toml:"token_file"` // k8s: bearer token file
+	API        string   `toml:"api"`        // k8s: API server URL; the bearer token is the target's credential
 	Namespace  string   `toml:"namespace"`  // k8s
 	Deployment string   `toml:"deployment"` // k8s
 	Container  string   `toml:"container"`  // k8s

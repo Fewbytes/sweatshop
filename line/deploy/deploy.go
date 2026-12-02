@@ -16,6 +16,10 @@ import (
 	"time"
 )
 
+// DefaultTarget names the line's own host, the target of a [deploy] table
+// that sets no target.
+const DefaultTarget = "line"
+
 // HealthWindow is how long a new release gets to report healthy.
 const HealthWindow = 60 * time.Second
 
@@ -71,6 +75,7 @@ type Backend interface {
 
 // Status is the actuator's outcome for a release.
 type Status struct {
+	Target string    `json:"target"` // name of the deploy target, see Actuator.Target
 	Commit string    `json:"commit"`
 	State  string    `json:"state"` // StateApplied, StateRolledBack or StateFailed
 	Detail string    `json:"detail,omitempty"`
@@ -93,6 +98,9 @@ type API interface {
 type Actuator struct {
 	API     API
 	Backend Backend
+	// Target names the place Backend deploys to; it is recorded with every
+	// outcome and names the credential the deployer reads (secret.DeployTargetCred).
+	Target string
 	// Container requires releases to carry a digest-pinned image.
 	Container bool
 	Window    time.Duration // default HealthWindow
@@ -201,7 +209,7 @@ func (a *Actuator) fail(ctx context.Context, want, prev Release, why string) err
 
 func (a *Actuator) report(ctx context.Context, commit, state, detail string) error {
 	rctx := context.WithoutCancel(ctx)
-	return a.API.Report(rctx, Status{Commit: commit, State: state, Detail: detail, At: time.Now().UTC()})
+	return a.API.Report(rctx, Status{Target: a.Target, Commit: commit, State: state, Detail: detail, At: time.Now().UTC()})
 }
 
 // HTTPHealth is a Health check: GET URL (the line's /v1/status) must be 200.

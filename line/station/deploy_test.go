@@ -124,6 +124,44 @@ func TestDeployRequestApproveDesiredStatus(t *testing.T) {
 	}
 }
 
+func TestFailedDeployIsRecordedAndFilesCard(t *testing.T) {
+	r := newDeployRig(t)
+	ctx := context.Background()
+	cards := &fakeCards{}
+	r.srv.Cards = cards
+	r.fd.add("1", "1", "history")
+	_ = r.ch.Poll(ctx)
+	r.attest(t, r.master, true)
+	if _, err := r.viceroy.DeployRequest(ctx, r.master); err != nil {
+		t.Fatal(err)
+	}
+	r.king(t, "3", kingID, "approve deploy "+r.master[:12])
+
+	dc := deploy.Client{URL: r.deployer.URL, Token: r.deployer.Token}
+	st := deploy.Status{Target: "eu-prod", Commit: r.master, State: deploy.StateRolledBack, Detail: "unhealthy: 503"}
+	if err := dc.Report(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(cards.last.Title, "eu-prod") || !strings.Contains(cards.last.Title, "rolled_back") ||
+		!strings.Contains(cards.last.Description, "unhealthy: 503") {
+		t.Fatalf("failure card: %+v", cards.last)
+	}
+	st.State = deploy.StateApplied
+	if err := dc.Report(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(cards.calls); n != 1 {
+		t.Fatalf("applied deploy filed a card: %v", cards.calls)
+	}
+	f, err := r.srv.Deploy.read()
+	if err != nil || len(f.History) != 2 {
+		t.Fatalf("history: %+v %v", f.History, err)
+	}
+	if h := f.History[0]; h.Target != "eu-prod" || h.State != deploy.StateRolledBack || h.RequestedBy != "v" || h.ApprovedBy != "3" {
+		t.Fatalf("record: %+v", h)
+	}
+}
+
 func TestDeployRequestRefusals(t *testing.T) {
 	r := newDeployRig(t)
 	ctx := context.Background()

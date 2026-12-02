@@ -64,3 +64,38 @@ func TestFileRejectsLooseModeAndEmptyWithoutLeakingValue(t *testing.T) {
 		t.Fatalf("empty file: got %v; want a non-NotFound error", err)
 	}
 }
+
+func TestDeployerReadsOnlyItsOwnTargetCredentials(t *testing.T) {
+	lineDir := t.TempDir()
+	t.Setenv("CREDENTIALS_DIRECTORY", "")
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "model-token")
+	credDir := filepath.Join(lineDir, DeployCredDir)
+	if err := os.Mkdir(credDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	name, err := DeployTargetCred("eu-prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeCred(t, credDir, name, "k8s-token\n", 0o600)
+	writeCred(t, lineDir, ModelCred, "model-file", 0o600)
+
+	if got, err := ForDeployer(lineDir).Read(name); err != nil || got != "k8s-token" {
+		t.Fatalf("target credential: %q %v", got, err)
+	}
+	other, _ := DeployTargetCred("us-prod")
+	if _, err := ForDeployer(lineDir).Read(other); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another target's credential: %v", err)
+	}
+	if _, err := ForDeployer(lineDir).Read(ModelCred); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deployer reached the model credential: %v", err)
+	}
+}
+
+func TestDeployTargetCredRejectsPathAndUppercase(t *testing.T) {
+	for _, bad := range []string{"", "../x", "a/b", "Prod", "-x"} {
+		if _, err := DeployTargetCred(bad); err == nil {
+			t.Fatalf("accepted target %q", bad)
+		}
+	}
+}

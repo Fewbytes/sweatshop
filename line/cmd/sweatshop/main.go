@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -2000,6 +2001,7 @@ func lineDeployer(args []string) error {
 	if d.URL == "" {
 		d.URL = "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(l.Port))
 	}
+	target := cmp.Or(d.Target, deploy.DefaultTarget)
 	probe := deploy.HTTPHealth{URL: strings.TrimRight(d.URL, "/") + "/v1/status", Token: token}
 	var b deploy.Backend
 	container := false
@@ -2010,21 +2012,25 @@ func lineDeployer(args []string) error {
 		}
 		b = deploy.Launchd{Dir: d.Dir, Source: l.Remote, Domain: d.Domain, Labels: d.Labels, Probe: probe}
 	case "k8s":
-		if d.API == "" || d.Namespace == "" || d.Deployment == "" || d.Container == "" || d.TokenFile == "" {
-			return errors.New("k8s backend needs [deploy] api, token_file, namespace, deployment and container")
+		if d.API == "" || d.Namespace == "" || d.Deployment == "" || d.Container == "" {
+			return errors.New("k8s backend needs [deploy] api, namespace, deployment and container")
 		}
-		kt, err := os.ReadFile(d.TokenFile)
+		credName, err := secret.DeployTargetCred(target)
 		if err != nil {
 			return err
 		}
-		b = deploy.Kubernetes{API: d.API, Token: strings.TrimSpace(string(kt)), Namespace: d.Namespace,
+		kt, err := secret.ForDeployer(l.Dir).Read(credName)
+		if err != nil {
+			return fmt.Errorf("deploy target %q credential %s: %w", target, credName, err)
+		}
+		b = deploy.Kubernetes{API: d.API, Token: kt, Namespace: d.Namespace,
 			Deployment: d.Deployment, Container: d.Container, Probe: probe}
 		container = true
 	default:
 		return fmt.Errorf("unknown deploy backend %q (want launchd or k8s)", d.Backend)
 	}
 	a := &deploy.Actuator{
-		API: deploy.Client{URL: d.URL, Token: token}, Backend: b, Container: container,
+		API: deploy.Client{URL: d.URL, Token: token}, Backend: b, Target: target, Container: container,
 		Log: log.New(os.Stderr, "", log.LstdFlags).Printf,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

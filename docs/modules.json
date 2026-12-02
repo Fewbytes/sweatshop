@@ -1160,23 +1160,23 @@
       "purpose": "Package controller is the line's privileged actuator for workload requests."
     },
     "line/deploy": {
-      "entry_point_count": 16,
+      "entry_point_count": 17,
       "entry_points": [
         "API",
         "Actuator",
         "Backend",
         "Client",
+        "DefaultTarget",
         "DesiredResponse",
         "Exec",
         "HTTPHealth",
         "HealthWindow",
         "Kubernetes",
         "Launchd",
-        "OSExec",
-        "Release"
+        "OSExec"
       ],
-      "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 22,
+      "hidden_coupling_ratio": 0.333,
+      "hotspot_rank": 19,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/station"
@@ -1185,7 +1185,7 @@
         "line/gitx"
       ],
       "lcom4": 1,
-      "measured_at_commit": "5644c663c06feb1d18751f526835f37f35216151",
+      "measured_at_commit": "5f2ecac25e8f75a754019ae21ec81259439fade6",
       "purpose": "Package deploy rolls a release onto the host. The line decides what to"
     },
     "line/gemba": {
@@ -1471,8 +1471,8 @@
         "LabelRole",
         "Line"
       ],
-      "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 18,
+      "hidden_coupling_ratio": 0.286,
+      "hotspot_rank": 15,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/gemba",
@@ -1491,7 +1491,7 @@
         "line/guard"
       ],
       "lcom4": 1,
-      "measured_at_commit": "9851d6073e2c5be16d8d7e670d9d70aab4edeca8",
+      "measured_at_commit": "5f2ecac25e8f75a754019ae21ec81259439fade6",
       "purpose": "Package linedir creates and loads a line directory: the on-disk home of one"
     },
     "line/linelog": {
@@ -1715,22 +1715,23 @@
       "purpose": "Package runner is the one interface the line uses to run station and"
     },
     "line/secret": {
-      "entry_point_count": 11,
+      "entry_point_count": 14,
       "entry_points": [
         "Chain",
+        "DeployCredDir",
+        "DeployTargetCred",
         "DiscordCred",
         "Env",
         "ErrNotFound",
         "File",
+        "ForDeployer",
         "ForLine",
         "ModelCred",
         "S3AccessKeyCred",
-        "S3SecretKeyCred",
-        "Source",
-        "SystemdCredential"
+        "S3SecretKeyCred"
       ],
-      "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 45,
+      "hidden_coupling_ratio": 0.333,
+      "hotspot_rank": 44,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/quadlet",
@@ -1739,11 +1740,11 @@
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
+      "measured_at_commit": "5f2ecac25e8f75a754019ae21ec81259439fade6",
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
-      "entry_point_count": 120,
+      "entry_point_count": 121,
       "entry_points": [
         "APIError",
         "AcceptanceAccepted",
@@ -1758,7 +1759,7 @@
         "AcceptanceRequested",
         "AcceptanceRetire"
       ],
-      "hidden_coupling_ratio": 0.056,
+      "hidden_coupling_ratio": 0.053,
       "hotspot_rank": 1,
       "imported_by": [
         "line/andon",
@@ -1789,7 +1790,7 @@
         "line/witness"
       ],
       "lcom4": 2,
-      "measured_at_commit": "970fe4113fc10cab1c856a13c20c3caa296f0443",
+      "measured_at_commit": "5f2ecac25e8f75a754019ae21ec81259439fade6",
       "purpose": "Package station is the station API: the only way containerized agents reach"
     },
     "line/testhygiene": {
