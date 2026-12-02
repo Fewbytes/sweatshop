@@ -45,6 +45,8 @@ type Snapshot struct {
 	KaizenRequest *station.KaizenRequest
 	// Flow is where cards wait and for how long.
 	Flow FlowReport
+	// Check is the check slot's load; the zero value means no timings yet.
+	Check CheckLoad
 }
 
 // Policy bounds and shapes the levels. Zero values are invalid; use
@@ -58,14 +60,18 @@ type Policy struct {
 	// QueueLatencyTarget is the longest a ready card should wait for a maker;
 	// beyond it the fleet grows even when the backlog alone would not.
 	QueueLatencyTarget time.Duration
+	// QueueWaitTarget is the longest expected wait for the check slot, in
+	// check run times; RunInflation is how far recent run time may exceed the
+	// line's baseline before new cards stop being offered. See Throttle.
+	QueueWaitTarget, RunInflation float64
 }
 
 // DefaultPolicy keeps one agent warm, caps at four, and moves one at a time.
-var DefaultPolicy = Policy{MinAgents: 1, MaxAgents: 4, CardsPerAgent: 2, WIPPerAgent: 1, MaxStep: 1, KaizenMinGap: 6 * time.Hour, QueueLatencyTarget: time.Hour}
+var DefaultPolicy = Policy{MinAgents: 1, MaxAgents: 4, CardsPerAgent: 2, WIPPerAgent: 1, MaxStep: 1, KaizenMinGap: 6 * time.Hour, QueueLatencyTarget: time.Hour, QueueWaitTarget: 1, RunInflation: 1.5}
 
 // Validate rejects policies that would divide by zero or never converge.
 func (p Policy) Validate() error {
-	if p.MinAgents < 0 || p.MaxAgents < p.MinAgents || p.CardsPerAgent < 1 || p.WIPPerAgent < 1 || p.MaxStep < 1 || p.KaizenMinGap < 0 || p.QueueLatencyTarget < 1 {
+	if p.MinAgents < 0 || p.MaxAgents < p.MinAgents || p.CardsPerAgent < 1 || p.WIPPerAgent < 1 || p.MaxStep < 1 || p.KaizenMinGap < 0 || p.QueueLatencyTarget < 1 || p.QueueWaitTarget <= 0 || p.RunInflation <= 1 {
 		return fmt.Errorf("invalid heijunka policy %+v", p)
 	}
 	return nil
@@ -195,6 +201,12 @@ func (w *Worker) Step(ctx context.Context) (Levels, error) {
 			snap.Flow.MeanLeadTime.Round(time.Minute), snap.Flow.MeanQueueLatency.Round(time.Minute), snap.Flow.Closed)
 	}
 	want := Decide(snap, w.Policy)
+	want, capReasons := Throttle(snap, w.Policy, want)
+	for _, reason := range capReasons {
+		if w.Log != nil {
+			w.Log.Printf("throttle: %s", reason)
+		}
+	}
 	if want == snap.Current {
 		return want, nil
 	}
@@ -245,6 +257,7 @@ func (w *Worker) Run(ctx context.Context) error {
 type StatusAPI interface {
 	Status(ctx context.Context) (station.Status, error)
 	HeijunkaLevels(ctx context.Context) (linestore.Levels, error)
+	CheckStatsAPI
 }
 
 // LevelsAPI is the slice of the station client that publishes levels.
@@ -302,7 +315,12 @@ func (b BeadsObserver) Observe(ctx context.Context) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
+	load, err := ReadCheckLoad(ctx, b.API)
+	if err != nil {
+		return Snapshot{}, err
+	}
 	snap := Snapshot{
+		Check: load,
 		Ready: len(ready), InProgress: len(inProgress), Stopped: st.Event != "", MakersAlive: st.MakersAlive(), Current: Levels(published),
 		Now: now, Flow: AnalyzeFlow(flowCards, now), Master: st.Master, KaizenRequest: st.KaizenRequest,
 	}

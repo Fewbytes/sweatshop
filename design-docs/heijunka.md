@@ -58,6 +58,24 @@ Not observable from cards, so not separated yet: time on the witness or the
 merge guard (both happen inside `working`). Surfacing them needs station
 events and is follow-up work.
 
+## Check-slot throttle (`heijunka.Throttle`, pure)
+
+Merges and attests share one check slot, so merge throughput is about
+1 / check run time; more agents only lengthen the queue and slow every check.
+After `Decide`, `Throttle` lowers the levels using the line's check stats
+(`/v1/ci/stats`, median over 6h against a 7d baseline):
+
+- Little's law: when the queue wait for the slot exceeds
+  `Policy.QueueWaitTarget` (1) run times, agents are scaled by target / measured.
+- When recent run time exceeds `Policy.RunInflation` (1.5) x the baseline with
+  more than one card in progress, no new cards are offered (WIP is held at the
+  cards in progress) and agents do not grow. Running checks are never killed.
+- It never raises a level and keeps at least one agent and one card; a pulled
+  cord skips it. Each cap is logged as `throttle: <reason>`.
+
+Not built: a host-level budget of concurrent checks across lines sharing a host
+(needs a cross-line view of running checks).
+
 ## Actuation
 
 Levels are published through the station API (`POST /v1/heijunka/levels`,

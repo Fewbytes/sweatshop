@@ -3,8 +3,10 @@ package heijunka
 import (
 	"context"
 	"errors"
+	"github.com/Fewbytes/sweatshop/line/cistats"
 	"github.com/Fewbytes/sweatshop/line/linestore"
 	"github.com/Fewbytes/sweatshop/line/station"
+	"strings"
 	"testing"
 	"time"
 )
@@ -186,5 +188,66 @@ func TestStepRequestsKaizenOnlyWhenTheLineHasCapacity(t *testing.T) {
 	}
 	if kz.requests != 1 {
 		t.Fatalf("got %d requests, want 1", kz.requests)
+	}
+}
+
+func TestThrottle(t *testing.T) {
+	p := DefaultPolicy
+	min20 := 20 * time.Minute
+	tests := []struct {
+		name       string
+		s          Snapshot
+		want       Levels
+		wantLevels Levels
+		reason     string
+	}{
+		{"no check timings leaves levels alone",
+			Snapshot{Current: Levels{4, 4}}, Levels{4, 4}, Levels{4, 4}, ""},
+		{"short queue leaves levels alone",
+			Snapshot{Current: Levels{3, 3}, Check: CheckLoad{QueueWait: 5 * time.Minute, RunTime: min20, BaselineRun: min20}}, Levels{3, 3}, Levels{3, 3}, ""},
+		{"queue wait of two run times halves the agents",
+			Snapshot{Current: Levels{4, 4}, Check: CheckLoad{QueueWait: 2 * min20, RunTime: min20, BaselineRun: min20}}, Levels{4, 4}, Levels{2, 2}, "agents capped at 2"},
+		{"a long queue never takes the line below one agent",
+			Snapshot{Current: Levels{2, 2}, Check: CheckLoad{QueueWait: 50 * min20, RunTime: min20, BaselineRun: min20}}, Levels{2, 2}, Levels{1, 1}, "agents capped at 1"},
+		{"a cap never raises what Decide chose",
+			Snapshot{Current: Levels{4, 4}, Check: CheckLoad{QueueWait: 2 * min20, RunTime: min20, BaselineRun: min20}}, Levels{1, 1}, Levels{1, 1}, ""},
+		{"inflated run time with several cards in progress holds WIP and agents",
+			Snapshot{Current: Levels{2, 2}, InProgress: 2, Check: CheckLoad{RunTime: 40 * time.Minute, BaselineRun: min20}}, Levels{3, 3}, Levels{2, 2}, "no new cards offered"},
+		{"inflated run time with one card in progress changes nothing",
+			Snapshot{Current: Levels{2, 2}, InProgress: 1, Check: CheckLoad{RunTime: 40 * time.Minute, BaselineRun: min20}}, Levels{3, 3}, Levels{3, 3}, ""},
+		{"a stopped line is not throttled",
+			Snapshot{Stopped: true, Current: Levels{4, 1}, Check: CheckLoad{QueueWait: 2 * min20, RunTime: min20}}, Levels{4, 1}, Levels{4, 1}, ""},
+	}
+	for _, tt := range tests {
+		got, reasons := Throttle(tt.s, p, tt.want)
+		if got != tt.wantLevels {
+			t.Errorf("%s: got %+v, want %+v (reasons %q)", tt.name, got, tt.wantLevels, reasons)
+		}
+		if tt.reason == "" && len(reasons) > 0 || tt.reason != "" && !strings.Contains(strings.Join(reasons, "\n"), tt.reason) {
+			t.Errorf("%s: reasons %q, want one containing %q", tt.name, reasons, tt.reason)
+		}
+	}
+}
+
+type fakeCheckStats struct {
+	bySince map[string][]cistats.CheckSummary
+}
+
+func (f fakeCheckStats) CheckStats(_ context.Context, since, _, _ string) ([]cistats.CheckSummary, error) {
+	return f.bySince[since], nil
+}
+
+func TestReadCheckLoadSeparatesRecentFromBaseline(t *testing.T) {
+	api := fakeCheckStats{bySince: map[string][]cistats.CheckSummary{
+		"6h": {{Check: "ci", Executions: 5, QueueP50MS: 600_000, RunP50MS: 1_800_000}, {Check: "lint", Executions: 1, RunP50MS: 1000}},
+		"7d": {{Check: "ci", Executions: 50, RunP50MS: 1_200_000}},
+	}}
+	got, err := ReadCheckLoad(context.Background(), api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := CheckLoad{QueueWait: 10 * time.Minute, RunTime: 30 * time.Minute, BaselineRun: 20 * time.Minute}
+	if got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

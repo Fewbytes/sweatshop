@@ -378,7 +378,7 @@
         "Version"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 63,
+      "hotspot_rank": 68,
       "imported_by": [
         "agentsh/cmd/agentsh",
         "agentsh/cmd/agentshd",
@@ -387,7 +387,7 @@
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "938efddb90d0a977c3268684b286b322ad421b72",
+      "measured_at_commit": "9a4e9651ea77ab4080e515c91bcecb04cc993b28",
       "purpose": "Package version holds the build-time version identity shared by agentsh"
     },
     "agentsh/internal/workspace": {
@@ -1048,18 +1048,19 @@
         "RoleTimeToGreen",
         "RunningAge"
       ],
-      "hidden_coupling_ratio": 0.4,
-      "hotspot_rank": 22,
+      "hidden_coupling_ratio": 0.5,
+      "hotspot_rank": 21,
       "imported_by": [
         "line/citime",
         "line/cmd/sweatshop",
+        "line/heijunka",
         "line/station"
       ],
       "imports": [
         "line/report"
       ],
       "lcom4": 1,
-      "measured_at_commit": "6d4dde1ac75349ad44affe1675f821899ad0b6b8",
+      "measured_at_commit": "9a4e9651ea77ab4080e515c91bcecb04cc993b28",
       "purpose": "Package cistats answers questions about CI health from the line's stored"
     },
     "line/citime": {
@@ -1079,7 +1080,7 @@
         "LabelPrefix"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 72,
+      "hotspot_rank": 39,
       "imported_by": [
         "line/station"
       ],
@@ -1089,7 +1090,7 @@
         "line/report"
       ],
       "lcom4": 1,
-      "measured_at_commit": "6d4dde1ac75349ad44affe1675f821899ad0b6b8",
+      "measured_at_commit": "9a4e9651ea77ab4080e515c91bcecb04cc993b28",
       "purpose": "Package citime judges CI speed and steadiness for kaizen: per line and per"
     },
     "line/cmd/sweatshop": {
@@ -1387,7 +1388,7 @@
       "purpose": ""
     },
     "line/heijunka": {
-      "entry_point_count": 44,
+      "entry_point_count": 48,
       "entry_points": [
         "AbandonedReason",
         "Actuator",
@@ -1396,25 +1397,26 @@
         "BeadsNeeds",
         "BeadsObserver",
         "BeadsReap",
+        "CheckLoad",
+        "CheckStatsAPI",
         "ClaimedCard",
         "Decide",
-        "DecideStaleNeed",
-        "DefaultPolicy",
-        "EpicCards"
+        "DecideStaleNeed"
       ],
-      "hidden_coupling_ratio": 0.25,
-      "hotspot_rank": 12,
+      "hidden_coupling_ratio": 0.2,
+      "hotspot_rank": 7,
       "imported_by": [
         "line/cmd/sweatshop"
       ],
       "imports": [
+        "line/cistats",
         "line/constitution",
         "line/linestore",
         "line/maker",
         "line/station"
       ],
       "lcom4": 1,
-      "measured_at_commit": "d586f0e121c5d4e88e046f8d33939f585af123d9",
+      "measured_at_commit": "9a4e9651ea77ab4080e515c91bcecb04cc993b28",
       "purpose": "Package heijunka is the host-side worker that levels the line's flow. It is"
     },
     "line/internal/testwait": {
