@@ -1735,7 +1735,7 @@
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
-      "entry_point_count": 117,
+      "entry_point_count": 118,
       "entry_points": [
         "APIError",
         "AcceptanceAccepted",

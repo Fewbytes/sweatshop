@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,7 +40,20 @@ type ContainerSpec struct {
 	Pids         int
 	Mounts       []Mount
 	Network      string // engine network to join; empty is the engine default
+	Labels       map[string]string
 }
+
+// ContainerInfo is what Engine.Inspect reports about an existing container.
+type ContainerInfo struct {
+	Exists   bool
+	Running  bool
+	Labels   map[string]string
+	Networks []string
+}
+
+// LabelViceroyLine is the label that records which line launched a viceroy
+// container, so lines sharing a host never remove each other's containers.
+const LabelViceroyLine = "sweatshop.line"
 
 // Mount is a bind mount into the container.
 type Mount struct {
@@ -55,6 +69,9 @@ type Engine interface {
 	// Start starts the container detached.
 	Start(ctx context.Context, spec ContainerSpec) error
 	Running(ctx context.Context, name string) (bool, error)
+	// Inspect reports the container's labels and networks; a missing
+	// container is {Exists: false}, not an error.
+	Inspect(ctx context.Context, name string) (ContainerInfo, error)
 	// Remove force-removes the container; a missing one is not an error.
 	Remove(ctx context.Context, name string) error
 }
@@ -159,6 +176,14 @@ func (e CLIEngine) Start(ctx context.Context, spec ContainerSpec) error {
 		}
 		args = append(args, "-v", v)
 	}
+	labels := make([]string, 0, len(spec.Labels))
+	for k, v := range spec.Labels {
+		labels = append(labels, k+"="+v)
+	}
+	sort.Strings(labels)
+	for _, l := range labels {
+		args = append(args, "--label", l)
+	}
 	_, err = e.run(ctx, env, append(args, spec.Image)...)
 	return err
 }
@@ -173,6 +198,31 @@ func (e CLIEngine) Running(ctx context.Context, name string) (bool, error) {
 		return false, err
 	}
 	return strings.TrimSpace(string(out)) == "true", nil
+}
+
+func (e CLIEngine) Inspect(ctx context.Context, name string) (ContainerInfo, error) {
+	const format = `{"running":{{json .State.Running}},"labels":{{json .Config.Labels}},"networks":{{json .NetworkSettings.Networks}}}`
+	out, err := exec.CommandContext(ctx, e.bin(), "inspect", "-f", format, "--", name).Output()
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ContainerInfo{}, nil // no such container
+		}
+		return ContainerInfo{}, err
+	}
+	var raw struct {
+		Running  bool                       `json:"running"`
+		Labels   map[string]string          `json:"labels"`
+		Networks map[string]json.RawMessage `json:"networks"`
+	}
+	if err := json.Unmarshal(out, &raw); err != nil {
+		return ContainerInfo{}, fmt.Errorf("%s inspect %s: %w", e.bin(), name, err)
+	}
+	info := ContainerInfo{Exists: true, Running: raw.Running, Labels: raw.Labels}
+	for n := range raw.Networks {
+		info.Networks = append(info.Networks, n)
+	}
+	return info, nil
 }
 
 func (e CLIEngine) Remove(ctx context.Context, name string) error {
@@ -231,8 +281,54 @@ func (v *Supervisor) logf(format string, args ...any) {
 
 func (v *Supervisor) dir() string { return filepath.Join(v.Line.Dir, "viceroy") }
 
-// ContainerName is the container of generation gen.
-func ContainerName(gen int) string { return "sweatshop-viceroy-" + strconv.Itoa(gen) }
+// lineName is the line's name as its station containers and network use it.
+func (v *Supervisor) lineName() string { return filepath.Base(v.Line.Dir) }
+
+// ContainerName is the container of generation gen. It carries the line name
+// because lines share a host's container namespace.
+func (v *Supervisor) ContainerName(gen int) string {
+	return "sweatshop-" + v.lineName() + "-viceroy-" + strconv.Itoa(gen)
+}
+
+// legacyContainerName is what generation gen's container was called before
+// names carried the line.
+func legacyContainerName(gen int) string { return "sweatshop-viceroy-" + strconv.Itoa(gen) }
+
+// ownsLegacy reports whether the legacy-named container of generation gen
+// exists and belongs to this line: by its label, else (containers launched
+// before labels) by its network. A container of unknown owner is not ours.
+func (v *Supervisor) ownsLegacy(ctx context.Context, gen int) (ContainerInfo, bool, error) {
+	info, err := v.Engine.Inspect(ctx, legacyContainerName(gen))
+	if err != nil || !info.Exists {
+		return info, false, err
+	}
+	if owner, labelled := info.Labels[LabelViceroyLine]; labelled {
+		return info, owner == v.lineName(), nil
+	}
+	return info, slices.Contains(info.Networks, "sweatshop-"+v.lineName()), nil
+}
+
+// running reports whether generation gen's container, under its own name or
+// this line's legacy name, is running.
+func (v *Supervisor) running(ctx context.Context, gen int) (bool, error) {
+	if ok, err := v.Engine.Running(ctx, v.ContainerName(gen)); err != nil || ok {
+		return ok, err
+	}
+	info, ours, err := v.ownsLegacy(ctx, gen)
+	return ours && info.Running, err
+}
+
+// remove removes generation gen's container, and its legacy-named one when
+// that belongs to this line.
+func (v *Supervisor) remove(ctx context.Context, gen int) error {
+	if err := v.Engine.Remove(ctx, v.ContainerName(gen)); err != nil {
+		return err
+	}
+	if _, ours, err := v.ownsLegacy(ctx, gen); err != nil || !ours {
+		return err
+	}
+	return v.Engine.Remove(ctx, legacyContainerName(gen))
+}
 
 func (v *Supervisor) current() (Generation, bool, error) {
 	b, err := os.ReadFile(filepath.Join(v.dir(), "current"))
@@ -367,7 +463,8 @@ func (v *Supervisor) spec(st *Station, g Generation) (ContainerSpec, error) {
 		image = "sweatshop-viceroy:" + g.Commit
 	}
 	return ContainerSpec{
-		Image: image, Name: ContainerName(g.Gen), Env: env,
+		Image: image, Name: v.ContainerName(g.Gen), Env: env,
+		Labels: map[string]string{LabelViceroyLine: v.lineName()},
 		Memory: constitution.DefaultMemory, Pids: constitution.DefaultPids, CPUs: constitution.DefaultCPUs,
 		Mounts:  []Mount{{Host: v.Line.Remote, Container: "/line/remote.git", ReadOnly: true}},
 		Network: v.Line.Network,
@@ -398,7 +495,7 @@ func (v *Supervisor) launch(ctx context.Context, st *Station, g Generation) erro
 			return fail(http.StatusBadGateway, "build: %v", err)
 		}
 	}
-	_ = v.Engine.Remove(ctx, spec.Name) // a stale container of that name
+	_ = v.remove(ctx, g.Gen) // a stale container of that generation
 	if err := v.Engine.Start(ctx, spec); err != nil {
 		return fail(http.StatusBadGateway, "start: %v", err)
 	}
@@ -432,7 +529,7 @@ func (v *Supervisor) Bootstrap(ctx context.Context, st *Station, commit string) 
 	} else if have {
 		// Generation 1 has no predecessor to roll back to, so a recorded
 		// generation whose container is not running is replaced.
-		running, err := v.Engine.Running(ctx, ContainerName(cur.Gen))
+		running, err := v.running(ctx, cur.Gen)
 		if err != nil {
 			return Generation{}, fail(http.StatusBadGateway, "inspect generation %d: %v", cur.Gen, err)
 		}
@@ -449,7 +546,7 @@ func (v *Supervisor) Bootstrap(ctx context.Context, st *Station, commit string) 
 		return Generation{}, err
 	}
 	if err := v.record(g); err != nil {
-		_ = v.Engine.Remove(ctx, ContainerName(g.Gen))
+		_ = v.remove(ctx, g.Gen)
 		return Generation{}, err
 	}
 	return g, nil
@@ -518,7 +615,7 @@ func (v *Supervisor) watch(p *pendingGen) {
 			v.rollback(p, fmt.Sprintf("no check-in within %s", timeout))
 			return
 		case <-tick.C:
-			running, err := v.Engine.Running(context.Background(), ContainerName(p.Gen))
+			running, err := v.running(context.Background(), p.Gen)
 			if err == nil && !running {
 				v.rollback(p, "the container exited before checking in")
 				return
@@ -536,7 +633,7 @@ func (v *Supervisor) rollback(p *pendingGen, why string) {
 	v.pending = nil
 	v.mu.Unlock()
 	ctx := context.Background()
-	if err := v.Engine.Remove(ctx, ContainerName(p.Gen)); err != nil {
+	if err := v.remove(ctx, p.Gen); err != nil {
 		v.logf("viceroy: remove generation %d: %v", p.Gen, err)
 	}
 	msg := fmt.Sprintf("Viceroy succession to %s failed (%s). Generation %d stays in charge.", p.Commit, why, p.Gen-1)
@@ -568,7 +665,7 @@ func (v *Supervisor) Checkin(ctx context.Context, gen string) (Generation, error
 	if gen != strconv.Itoa(p.Gen) {
 		return Generation{}, fail(http.StatusConflict, "generation %q is not the pending generation %d", gen, p.Gen)
 	}
-	if err := v.Engine.Remove(ctx, ContainerName(p.Gen-1)); err != nil {
+	if err := v.remove(ctx, p.Gen-1); err != nil {
 		return Generation{}, fail(http.StatusBadGateway, "stop generation %d: %v", p.Gen-1, err)
 	}
 	v.mu.Lock()
@@ -590,7 +687,7 @@ func (v *Supervisor) Resume(ctx context.Context) error {
 	if err != nil || !have {
 		return err
 	}
-	if running, err := v.Engine.Running(ctx, ContainerName(g.Gen)); err != nil {
+	if running, err := v.running(ctx, g.Gen); err != nil {
 		return err
 	} else if running {
 		return nil
@@ -608,7 +705,7 @@ func (v *Supervisor) Resume(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_ = v.Engine.Remove(ctx, spec.Name)
+	_ = v.remove(ctx, g.Gen)
 	if err := v.Engine.Start(ctx, spec); err != nil {
 		return err
 	}

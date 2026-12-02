@@ -1789,7 +1789,7 @@ func lineViceroyStart(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "generation %d commit %s container %s\n", g.Gen, g.Commit, station.ContainerName(g.Gen))
+	fmt.Fprintf(stdout, "generation %d commit %s container %s\n", g.Gen, g.Commit, sup.ContainerName(g.Gen))
 	return nil
 }
 

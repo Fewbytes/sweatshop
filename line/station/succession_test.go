@@ -32,6 +32,7 @@ type fakeEngine struct {
 	starts   []ContainerSpec
 	removed  []string
 	running  map[string]bool
+	infos    map[string]ContainerInfo // labels and networks by container name
 	buildErr error
 }
 
@@ -57,7 +58,33 @@ func (e *fakeEngine) Start(_ context.Context, s ContainerSpec) error {
 		e.running = map[string]bool{}
 	}
 	e.running[s.Name] = true
+	if e.infos == nil {
+		e.infos = map[string]ContainerInfo{}
+	}
+	e.infos[s.Name] = ContainerInfo{Labels: s.Labels}
 	return nil
+}
+
+func (e *fakeEngine) Inspect(_ context.Context, name string) (ContainerInfo, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	running, exists := e.running[name]
+	info := e.infos[name]
+	info.Exists, info.Running = exists, running
+	return info, nil
+}
+
+// legacy adds a container named before names carried the line.
+func (e *fakeEngine) legacy(gen int, info ContainerInfo) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	name := legacyContainerName(gen)
+	if e.running == nil {
+		e.running = map[string]bool{}
+		e.infos = map[string]ContainerInfo{}
+	}
+	e.running[name] = true
+	e.infos[name] = info
 }
 
 func (e *fakeEngine) Running(_ context.Context, name string) (bool, error) {
@@ -255,7 +282,7 @@ func TestBootstrap(t *testing.T) {
 		t.Fatalf("builds %v", r.eng.builds)
 	}
 	s := r.eng.starts[0]
-	if s.Name != "sweatshop-viceroy-1" || s.Env["SWEATSHOP_MODE"] != "viceroy" || s.Env["SWEATSHOP_VICEROY_GEN"] != "1" ||
+	if s.Name != "sweatshop-line-viceroy-1" || s.Env["SWEATSHOP_MODE"] != "viceroy" || s.Env["SWEATSHOP_VICEROY_GEN"] != "1" ||
 		s.Env["CLAUDE_CODE_OAUTH_TOKEN"] != "model-token" || s.Env["SWEATSHOP_LINE_TOKEN"] == "" ||
 		s.Env["SWEATSHOP_PREDECESSOR"] != "" || s.Memory != constitution.DefaultMemory || s.Pids != constitution.DefaultPids {
 		t.Fatalf("spec %+v", s)
@@ -295,13 +322,68 @@ func TestBootstrapWithViceroyImageBuildsNothing(t *testing.T) {
 func TestBootstrapReplacesCrashedGenerationOne(t *testing.T) {
 	r := newSuccRig(t, true)
 	r.bootstrap()
-	r.eng.running[ContainerName(1)] = false // generation 1 crashed
+	r.eng.running[r.sup.ContainerName(1)] = false // generation 1 crashed
 	g, err := r.sup.Bootstrap(r.ctx, r.station("viceroy-1"), r.c1)
 	if err != nil || g.Gen != 1 {
 		t.Fatalf("bootstrap over crashed gen 1: %+v %v", g, err)
 	}
-	if len(r.eng.starts) != 2 || !r.eng.running[ContainerName(1)] {
+	if len(r.eng.starts) != 2 || !r.eng.running[r.sup.ContainerName(1)] {
 		t.Fatalf("starts=%d running=%v", len(r.eng.starts), r.eng.running)
+	}
+}
+
+func TestBootstrapLeavesAnotherLinesLegacyViceroyAlone(t *testing.T) {
+	r := newSuccRig(t, true)
+	r.eng.legacy(1, ContainerInfo{Networks: []string{"sweatshop-other"}})
+	r.bootstrap()
+	for _, n := range r.eng.removedNames() {
+		if n == "sweatshop-viceroy-1" {
+			t.Fatalf("removed another line's legacy container: %v", r.eng.removedNames())
+		}
+	}
+	if !r.eng.running["sweatshop-viceroy-1"] || !r.eng.running["sweatshop-line-viceroy-1"] {
+		t.Fatalf("running %v", r.eng.running)
+	}
+}
+
+func TestLegacyViceroyOfUnknownOwnerIsNotOurs(t *testing.T) {
+	r := newSuccRig(t, true)
+	r.eng.legacy(1, ContainerInfo{})
+	r.bootstrap()
+	if r.eng.removedNames()[len(r.eng.removedNames())-1] == "sweatshop-viceroy-1" || !r.eng.running["sweatshop-viceroy-1"] {
+		t.Fatalf("unowned legacy container removed: %v", r.eng.removedNames())
+	}
+}
+
+func TestOwnLegacyViceroyIsFoundAndReplaced(t *testing.T) {
+	for name, info := range map[string]ContainerInfo{
+		"by network": {Networks: []string{"sweatshop-line"}},
+		"by label":   {Labels: map[string]string{LabelViceroyLine: "line"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newSuccRig(t, true)
+			r.bootstrap()
+			// Rename generation 1 to its legacy container.
+			delete(r.eng.running, r.sup.ContainerName(1))
+			r.eng.legacy(1, info)
+			if running, err := r.sup.running(r.ctx, 1); err != nil || !running {
+				t.Fatalf("own legacy container not found: %v %v", running, err)
+			}
+			if err := r.sup.Resume(r.ctx); err != nil || len(r.eng.starts) != 1 {
+				t.Fatalf("resume restarted a running legacy generation: %v, starts %d", err, len(r.eng.starts))
+			}
+			if err := r.sup.remove(r.ctx, 1); err != nil || r.eng.running["sweatshop-viceroy-1"] {
+				t.Fatalf("own legacy container not removed: %v %v", err, r.eng.running)
+			}
+		})
+	}
+}
+
+func TestBootstrapLabelsContainerWithItsLine(t *testing.T) {
+	r := newSuccRig(t, true)
+	r.bootstrap()
+	if got := r.eng.starts[0].Labels[LabelViceroyLine]; got != "line" {
+		t.Fatalf("label %q, want line", got)
 	}
 }
 
@@ -344,7 +426,7 @@ func TestSucceedAndCheckin(t *testing.T) {
 		t.Fatalf("builds %v", r.eng.builds)
 	}
 	s := r.eng.starts[1]
-	if s.Name != "sweatshop-viceroy-2" || s.Env["SWEATSHOP_VICEROY_GEN"] != "2" || s.Env["SWEATSHOP_PREDECESSOR"] != r.c1 {
+	if s.Name != "sweatshop-line-viceroy-2" || s.Env["SWEATSHOP_VICEROY_GEN"] != "2" || s.Env["SWEATSHOP_PREDECESSOR"] != r.c1 {
 		t.Fatalf("spec %+v", s)
 	}
 
@@ -368,7 +450,7 @@ func TestSucceedAndCheckin(t *testing.T) {
 	if _, err := gen2.ViceroyCheckin(r.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.eng.removedNames(); got[len(got)-1] != "sweatshop-viceroy-1" {
+	if got := r.eng.removedNames(); got[len(got)-1] != "sweatshop-line-viceroy-1" {
 		t.Fatalf("removed %v", got)
 	}
 	cur, _, _ := r.sup.current()
@@ -488,7 +570,7 @@ func TestRollbackOnTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "rollback", func() bool { return len(r.chat.all()) > 0 })
-	if got := r.eng.removedNames(); got[len(got)-1] != "sweatshop-viceroy-2" {
+	if got := r.eng.removedNames(); got[len(got)-1] != "sweatshop-line-viceroy-2" {
 		t.Fatalf("removed %v", got)
 	}
 	if msg := r.chat.all()[0]; !strings.Contains(msg, "failed") || !strings.Contains(msg, "no check-in") {
@@ -517,13 +599,13 @@ func TestRollbackOnEarlyExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := len(r.eng.removedNames())
-	r.eng.exit("sweatshop-viceroy-2")
+	r.eng.exit("sweatshop-line-viceroy-2")
 	waitFor(t, "rollback", func() bool { return len(r.chat.all()) > 0 })
 	if msg := r.chat.all()[0]; !strings.Contains(msg, "exited") {
 		t.Fatalf("post %q", msg)
 	}
 	for _, n := range r.eng.removedNames()[before:] {
-		if n == "sweatshop-viceroy-1" {
+		if n == "sweatshop-line-viceroy-1" {
 			t.Fatal("old generation was stopped")
 		}
 	}
@@ -538,11 +620,11 @@ func TestResume(t *testing.T) {
 	if err := r.sup.Resume(r.ctx); err != nil || len(r.eng.starts) != 1 {
 		t.Fatalf("running: %v starts=%d", err, len(r.eng.starts))
 	}
-	r.eng.exit("sweatshop-viceroy-1")
+	r.eng.exit("sweatshop-line-viceroy-1")
 	if err := r.sup.Resume(r.ctx); err != nil || len(r.eng.starts) != 2 {
 		t.Fatalf("stopped: %v starts=%d", err, len(r.eng.starts))
 	}
-	if s := r.eng.starts[1]; s.Name != "sweatshop-viceroy-1" || s.Env["SWEATSHOP_VICEROY_GEN"] != "1" {
+	if s := r.eng.starts[1]; s.Name != "sweatshop-line-viceroy-1" || s.Env["SWEATSHOP_VICEROY_GEN"] != "1" {
 		t.Fatalf("spec %+v", s)
 	}
 }
