@@ -1097,7 +1097,7 @@
       "purpose": "Command sweatshop administers an assembly line (witness keys, the merge"
     },
     "line/constitution": {
-      "entry_point_count": 49,
+      "entry_point_count": 54,
       "entry_points": [
         "BlobGuard",
         "Budget",
@@ -1113,7 +1113,7 @@
         "DefaultCPUs"
       ],
       "hidden_coupling_ratio": 0.429,
-      "hotspot_rank": 3,
+      "hotspot_rank": 4,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/guard",
@@ -1130,7 +1130,7 @@
         "line/attest"
       ],
       "lcom4": 1,
-      "measured_at_commit": "54f0a70b49cae942c9a0228703f9ef32ed1fff0f",
+      "measured_at_commit": "970fe4113fc10cab1c856a13c20c3caa296f0443",
       "purpose": "Package constitution loads the line's rules. v0 holds only what the witness"
     },
     "line/controller": {
@@ -1743,7 +1743,7 @@
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
-      "entry_point_count": 119,
+      "entry_point_count": 120,
       "entry_points": [
         "APIError",
         "AcceptanceAccepted",
@@ -1789,7 +1789,7 @@
         "line/witness"
       ],
       "lcom4": 2,
-      "measured_at_commit": "07bb65d68c944abbbaf996996c755f765951e5a0",
+      "measured_at_commit": "970fe4113fc10cab1c856a13c20c3caa296f0443",
       "purpose": "Package station is the station API: the only way containerized agents reach"
     },
     "line/testhygiene": {

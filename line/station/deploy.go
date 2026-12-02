@@ -53,6 +53,7 @@ type deployFile struct {
 	Requests []DeployRequest `json:"requests"`
 	Desired  string          `json:"desired,omitempty"` // commit of the approved release
 	Status   *deploy.Status  `json:"status,omitempty"`
+	Notices  []DeployNotice  `json:"notices,omitempty"`
 }
 
 func (d *DeployState) load() (deployFile, error) {
@@ -117,26 +118,36 @@ func (s *Server) attested(ctx context.Context, commit string) (bool, error) {
 	return s.Store.CommitPassed(ctx, commit)
 }
 
-// RequestDeploy records a request to redeploy the line to commit and asks the
-// king. Only an attested master, with the andon clear, can be deployed.
-func (s *Server) RequestDeploy(ctx context.Context, commit, by string) (DeployRequest, error) {
+// checkDeployable fails unless commit is the line's master, the andon is
+// clear and a witness run passed on commit. Every deploy path, whatever
+// noticed the commit, goes through it.
+func (s *Server) checkDeployable(ctx context.Context, commit string) error {
 	g := s.Guard
 	master, err := g.Repo.Ref(ctx, g.Ref)
 	if err != nil {
-		return DeployRequest{}, fmt.Errorf("read %s: %w", g.Ref, err)
+		return fmt.Errorf("read %s: %w", g.Ref, err)
 	}
 	if master != commit {
-		return DeployRequest{}, fail(http.StatusConflict, "%s is not the line's master (%s)", commit, master)
+		return fail(http.StatusConflict, "%s is not the line's master (%s)", commit, master)
 	}
 	if id, _, err := g.Stopped(ctx); err != nil {
-		return DeployRequest{}, err
+		return err
 	} else if id != "" {
-		return DeployRequest{}, fail(http.StatusConflict, "the line is stopped (andon event %s)", id)
+		return fail(http.StatusConflict, "the line is stopped (andon event %s)", id)
 	}
 	if ok, err := s.attested(ctx, commit); err != nil {
-		return DeployRequest{}, err
+		return err
 	} else if !ok {
-		return DeployRequest{}, fail(http.StatusConflict, "%s has no passing attestation", commit)
+		return fail(http.StatusConflict, "%s has no passing attestation", commit)
+	}
+	return nil
+}
+
+// RequestDeploy records a request to redeploy the line to commit and asks the
+// king. Only an attested master, with the andon clear, can be deployed.
+func (s *Server) RequestDeploy(ctx context.Context, commit, by string) (DeployRequest, error) {
+	if err := s.checkDeployable(ctx, commit); err != nil {
+		return DeployRequest{}, err
 	}
 	st, err := s.Deploy.read()
 	if err != nil {
@@ -226,6 +237,9 @@ func (s *Server) ApproveDeploy(ctx context.Context, short, msgID string) (string
 func (s *Server) routeDeploy(w http.ResponseWriter, r *http.Request, st *Station) (string, error) {
 	if s.Deploy == nil {
 		return "", fail(http.StatusServiceUnavailable, "deploy is not configured")
+	}
+	if r.URL.Path == "/v1/deploy/notices" {
+		return s.routeDeployNotice(w, r, st)
 	}
 	want := http.MethodGet
 	switch r.URL.Path {

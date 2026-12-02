@@ -73,8 +73,10 @@ type Server struct {
 	Deploy      *DeployState             // nil: the deploy routes return 503
 	Epics       *EpicApprovals           // nil: no epic is approved, so nothing inherits
 	DeployToken string                   // the actuator's bearer token; "": no actuator
-	Releases    ReleaseBuilder           // nil: releases are commits only
-	Workloads   *WorkloadStore           // nil: the workload and controller routes return 503
+	// DeployWebhookSecret signs push webhooks to /v1/deploy/webhook; "": the webhook answers 503.
+	DeployWebhookSecret string
+	Releases            ReleaseBuilder // nil: releases are commits only
+	Workloads           *WorkloadStore // nil: the workload and controller routes return 503
 	// ControllerToken is the line controller's bearer token; "": no controller.
 	ControllerToken string
 
@@ -221,6 +223,11 @@ func NewFromLine(l linedir.Line) (*Server, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
+	if sec, err := os.ReadFile(filepath.Join(l.Dir, "deploy-webhook.secret")); err == nil {
+		s.DeployWebhookSecret = strings.TrimSpace(string(sec))
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
 	if tok, err := os.ReadFile(filepath.Join(l.Dir, "controller.token")); err == nil {
 		s.ControllerToken = strings.TrimSpace(string(tok))
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -342,6 +349,11 @@ func (s *Server) authenticate(r *http.Request) *Station {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	commit := r.URL.Query().Get("commit")
+	if r.URL.Path == deployWebhookPath {
+		// The signature is the webhook's credential; no bearer token.
+		s.serveSigned(w, r)
+		return
+	}
 	st := s.authenticate(r)
 	if st == nil {
 		st = s.deployerStation(r)

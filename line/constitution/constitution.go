@@ -38,6 +38,8 @@ type Constitution struct {
 	Budgets []Budget `toml:"budgets,omitempty"`
 	// Optional: absent means no station may request a workload.
 	Workloads Workloads `toml:"workloads"`
+	// Optional: absent means no deploy trigger is on.
+	Deploys Deploys `toml:"deploys"`
 	// Optional: absent means the line's own remote.git and no mirrors.
 	// Changing it is the king's call (proposals need his approval).
 	Remotes []Remote `toml:"remotes"`
@@ -531,6 +533,9 @@ func (c Constitution) validate() error {
 		if d, err := time.ParseDuration(c.Checks.Timeout); err != nil || d <= 0 {
 			return fmt.Errorf("checks.timeout %q: want a positive duration like 30m", c.Checks.Timeout)
 		}
+	}
+	if err := c.Deploys.validate(); err != nil {
+		return err
 	}
 	switch c.Trust.Level {
 	case "none":

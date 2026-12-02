@@ -98,6 +98,8 @@ const usage = `usage:
                                         owner: build and start viceroy generation 1 at master commit C
   sweatshop viceroy succeed [--commit C] | deploy [--commit C] | checkin
                                         viceroy: request succession to C (default: master) / ask the king to redeploy the line to C / report this generation is up
+  sweatshop line deploy-notice --dir D --trigger hook|timer
+                                        tell the line master may be deployable (for the remote's ref-update hook or a systemd timer); the line checks the constitution, andon and attestation
   sweatshop line deployer --dir D [--backend B]
                                         the privileged actuator: apply the king-approved release with backend launchd or k8s (line.toml [deploy])
   sweatshop line controller --dir D [--socket unix:///run/podman/podman.sock] [--once]
@@ -203,6 +205,8 @@ func runLine(args []string, stdout io.Writer) error {
 		return lineViceroyStart(args[2:], stdout)
 	case args[0] == "deployer":
 		return lineDeployer(args[1:])
+	case args[0] == "deploy-notice":
+		return lineDeployNotice(args[1:], stdout)
 	case args[0] == "controller":
 		return lineController(args[1:])
 	case args[0] == "andon":
@@ -1932,6 +1936,38 @@ func lineController(args []string) error {
 		return err
 	}
 	return nil
+}
+
+// lineDeployNotice reports a same-host deploy trigger to the line with the
+// deployer token (<dir>/deploy.token).
+func lineDeployNotice(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("line deploy-notice", flag.ContinueOnError)
+	dir := fs.String("dir", "", "line directory")
+	trigger := fs.String("trigger", "", "hook or timer")
+	if err := parseWithoutOperands(fs, args); err != nil {
+		return err
+	}
+	if *dir == "" || *trigger == "" {
+		return errors.New(usage)
+	}
+	l, err := linedir.Load(*dir)
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(filepath.Join(l.Dir, "deploy.token"))
+	if err != nil {
+		return err
+	}
+	url := l.Deploy.URL
+	if url == "" {
+		url = "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(l.Port))
+	}
+	body, err := station.Client{URL: url, Token: strings.TrimSpace(string(raw))}.DeployNotice(context.Background(), *trigger)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "%s\n", body)
+	return err
 }
 
 // lineDeployer runs the actuator. It holds only the deployer token (the file

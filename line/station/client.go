@@ -498,6 +498,13 @@ func (c Client) DeployRequest(ctx context.Context, commit string) ([]byte, error
 	return c.do(ctx, http.MethodPost, "/v1/deploy/requests", url.Values{"commit": {commit}}, nil, nil)
 }
 
+// DeployNotice tells the line a same-host trigger (hook or timer) saw master
+// move; the line deploys only an attested master and answers whether the
+// commit is new (deployer token only).
+func (c Client) DeployNotice(ctx context.Context, trigger string) ([]byte, error) {
+	return c.do(ctx, http.MethodPost, "/v1/deploy/notices", url.Values{"trigger": {trigger}}, nil, nil)
+}
+
 // WorkloadRequest asks the line for a workload; the policy decides, and the
 // king may be asked. A denied request returns an error carrying the reason.
 func (c Client) WorkloadRequest(ctx context.Context, spec WorkloadSpec) (Workload, error) {
