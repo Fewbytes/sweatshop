@@ -238,6 +238,29 @@ func TestMergeGoodCommit(t *testing.T) {
 	}
 }
 
+func TestMergeOfLandedCommitAnswersMergedWithoutChecks(t *testing.T) {
+	r := newRig(t)
+	head := r.commit("src/a.txt", "a", "add a")
+	if _, err := r.maker.Merge(r.ctx, r.agent.Dir, "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := r.maker.PassingRuns(r.ctx, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.maker.Merge(r.ctx, r.agent.Dir, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Guard.Status != guard.Merged || res.Guard.Commit != head {
+		t.Fatalf("result = %+v, want merged %s", res, head)
+	}
+	after, err := r.maker.PassingRuns(r.ctx, head)
+	if err != nil || len(after) != len(before) {
+		t.Fatalf("resubmission ran checks: %d runs, want %d (%v)", len(after), len(before), err)
+	}
+}
+
 func TestMergeBrokenCommit(t *testing.T) {
 	r := newRig(t)
 	before := r.master()

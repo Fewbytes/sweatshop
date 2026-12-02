@@ -523,6 +523,17 @@ func (s *Server) bundle(w http.ResponseWriter, r *http.Request, st *Station, mer
 	if err != nil {
 		return "", err
 	}
+	if merge {
+		landed, err := s.alreadyLanded(r.Context(), commit)
+		if err != nil {
+			return "", err
+		}
+		if landed {
+			res := witness.MergeResult{Guard: guard.Result{Status: guard.Merged, Commit: commit, Detail: "already on " + s.Guard.Ref + "; nothing was checked"}}
+			writeJSON(w, http.StatusOK, res)
+			return "already landed guard=" + string(guard.Merged), nil
+		}
+	}
 	path, cleanup, err := s.receive(w, r, st)
 	if err != nil {
 		return "", err
@@ -542,6 +553,20 @@ func (s *Server) bundle(w http.ResponseWriter, r *http.Request, st *Station, mer
 	}
 	res, err := st.Witness.AttestBundle(r.Context(), path, commit)
 	return replyAttest(w, res, err)
+}
+
+// alreadyLanded reports whether commit is reachable from the guard's ref. A
+// resubmission of such a commit must not run CI: it would hold the one-check
+// slot for a result that cannot change master.
+func (s *Server) alreadyLanded(ctx context.Context, commit string) (bool, error) {
+	master, err := s.Guard.Repo.Ref(ctx, s.Guard.Ref)
+	if err != nil {
+		return false, fmt.Errorf("read %s: %w", s.Guard.Ref, err)
+	}
+	if _, err := s.Guard.Repo.Commit(ctx, commit); err != nil {
+		return false, nil // unknown to the line, so it cannot have landed
+	}
+	return s.Guard.Repo.IsAncestor(ctx, commit, master)
 }
 
 func (s *Server) attestLine(w http.ResponseWriter, r *http.Request, st *Station) (string, error) {
