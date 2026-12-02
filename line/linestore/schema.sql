@@ -46,6 +46,24 @@ CREATE TABLE IF NOT EXISTS check_result (
   duration_ms INTEGER NOT NULL
 );
 
+-- check_run is one execution of one check, infra and timed-out ones included.
+-- queued_at is when the request began waiting for the check slot, so
+-- started_at - queued_at is the queue wait and finished_at - started_at the run
+-- time. stages is a JSON array of {name, duration_ms}.
+CREATE TABLE IF NOT EXISTS check_run (
+  seq         INTEGER PRIMARY KEY,
+  run_id      TEXT NOT NULL,
+  commit_sha  TEXT NOT NULL,
+  role        TEXT NOT NULL,
+  holder      TEXT NOT NULL,
+  check_name  TEXT NOT NULL,
+  queued_at   TEXT NOT NULL,
+  started_at  TEXT NOT NULL,
+  finished_at TEXT NOT NULL,
+  outcome     TEXT NOT NULL,
+  stages      TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS kaizen_baseline (
   seq        INTEGER PRIMARY KEY,
   commit_sha TEXT NOT NULL UNIQUE,

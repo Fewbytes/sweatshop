@@ -21,7 +21,9 @@ import (
 
 	"github.com/Fewbytes/sweatshop/line/constitution"
 	"github.com/Fewbytes/sweatshop/line/linedir"
+	"github.com/Fewbytes/sweatshop/line/report"
 	"github.com/Fewbytes/sweatshop/line/secret"
+	"github.com/Fewbytes/sweatshop/line/witness"
 )
 
 const (
@@ -742,11 +744,12 @@ func (s *Server) routeViceroy(w http.ResponseWriter, r *http.Request, st *Statio
 	if err := v.Admit(r, false); err != nil {
 		return "", err
 	}
-	if err := s.acquireQueued(r.Context(), successionSlotWait); err != nil {
+	ctx := witness.WithRequest(r.Context(), witness.Request{Holder: report.HolderViceroyBootstrap, QueuedAt: time.Now()})
+	if err := s.acquireQueued(ctx, successionSlotWait); err != nil {
 		return "", err
 	}
 	defer s.busy.Store(false)
-	g, err := v.Succeed(r.Context(), st, commit)
+	g, err := v.Succeed(ctx, st, commit)
 	if err != nil {
 		return "", err
 	}

@@ -1033,9 +1033,10 @@
       "purpose": "Package attest signs and verifies DSSE envelopes carrying in-toto"
     },
     "line/cistats": {
-      "entry_point_count": 11,
+      "entry_point_count": 15,
       "entry_points": [
         "CheckFilter",
+        "CheckPrometheus",
         "CheckSummary",
         "CheckText",
         "Compute",
@@ -1045,10 +1046,10 @@
         "MetricsWindow",
         "ParseSince",
         "RoleTimeToGreen",
-        "Summary"
+        "RunningAge"
       ],
-      "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 28,
+      "hidden_coupling_ratio": 0.4,
+      "hotspot_rank": 22,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/station"
@@ -1057,7 +1058,7 @@
         "line/report"
       ],
       "lcom4": 1,
-      "measured_at_commit": "4db5223f52befbdb2d907dfceab85c21cc3eb15a",
+      "measured_at_commit": "a2d51ee79afbb01027df46f0bc403aee7f542d8f",
       "purpose": "Package cistats answers questions about CI health from the line's stored"
     },
     "line/cmd/sweatshop": {
@@ -1097,7 +1098,7 @@
       "purpose": "Command sweatshop administers an assembly line (witness keys, the merge"
     },
     "line/constitution": {
-      "entry_point_count": 54,
+      "entry_point_count": 55,
       "entry_points": [
         "BlobGuard",
         "Budget",
@@ -1112,7 +1113,7 @@
         "DefaultBudgetWarnPercent",
         "DefaultCPUs"
       ],
-      "hidden_coupling_ratio": 0.429,
+      "hidden_coupling_ratio": 0.5,
       "hotspot_rank": 4,
       "imported_by": [
         "line/cmd/sweatshop",
@@ -1130,7 +1131,7 @@
         "line/attest"
       ],
       "lcom4": 1,
-      "measured_at_commit": "970fe4113fc10cab1c856a13c20c3caa296f0443",
+      "measured_at_commit": "a2d51ee79afbb01027df46f0bc403aee7f542d8f",
       "purpose": "Package constitution loads the line's rules. v0 holds only what the witness"
     },
     "line/controller": {
@@ -1658,23 +1659,23 @@
       "purpose": "Package quadlet renders the systemd units of one line on a shared host:"
     },
     "line/report": {
-      "entry_point_count": 26,
+      "entry_point_count": 43,
       "entry_points": [
         "Check",
         "CheckRow",
+        "CheckRunFailed",
+        "CheckRunInfra",
+        "CheckRunOutcome",
+        "CheckRunPassed",
+        "CheckRunRow",
+        "CheckRunStore",
+        "CheckRunTimeout",
         "CheckStore",
-        "ErrObjectNotFound",
-        "FSStore",
-        "HTML",
-        "JUnitXML",
-        "MaxObjectBytes",
-        "MaxPresignTTL",
-        "NewObjectStore",
-        "ObjectPresigner",
-        "ObjectReader"
+        "CutCheck",
+        "ErrObjectNotFound"
       ],
-      "hidden_coupling_ratio": 0.333,
-      "hotspot_rank": 12,
+      "hidden_coupling_ratio": 0.429,
+      "hotspot_rank": 8,
       "imported_by": [
         "line/cistats",
         "line/linestore",
@@ -1685,7 +1686,7 @@
         "line/secret"
       ],
       "lcom4": 2,
-      "measured_at_commit": "9851d6073e2c5be16d8d7e670d9d70aab4edeca8",
+      "measured_at_commit": "a2d51ee79afbb01027df46f0bc403aee7f542d8f",
       "purpose": "Package report turns a witness check run into a JUnit XML report and a"
     },
     "line/runner": {
@@ -1744,7 +1745,7 @@
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
-      "entry_point_count": 121,
+      "entry_point_count": 123,
       "entry_points": [
         "APIError",
         "AcceptanceAccepted",
@@ -1790,7 +1791,7 @@
         "line/witness"
       ],
       "lcom4": 2,
-      "measured_at_commit": "5f2ecac25e8f75a754019ae21ec81259439fade6",
+      "measured_at_commit": "a2d51ee79afbb01027df46f0bc403aee7f542d8f",
       "purpose": "Package station is the station API: the only way containerized agents reach"
     },
     "line/testhygiene": {
@@ -1833,7 +1834,7 @@
       "purpose": "Package viceroy is the wake loop of the viceroy container: wait for the"
     },
     "line/witness": {
-      "entry_point_count": 11,
+      "entry_point_count": 15,
       "entry_points": [
         "AttestResult",
         "ContainerRunner",
@@ -1843,12 +1844,13 @@
         "Merger",
         "NewRunner",
         "ReadEvidence",
+        "Request",
         "RunResult",
         "Runner",
-        "Witness"
+        "RunningCheck"
       ],
-      "hidden_coupling_ratio": 0.125,
-      "hotspot_rank": 10,
+      "hidden_coupling_ratio": 0.222,
+      "hotspot_rank": 6,
       "imported_by": [
         "line/andon",
         "line/cmd/sweatshop",
@@ -1866,7 +1868,7 @@
         "line/report"
       ],
       "lcom4": 1,
-      "measured_at_commit": "6d7eb899137582bbfdb16c10de464402f89ef47a",
+      "measured_at_commit": "a2d51ee79afbb01027df46f0bc403aee7f542d8f",
       "purpose": "Package witness attests commits: it runs the constitution's required checks"
     },
     "packages/agentsh/pi/extensions": {

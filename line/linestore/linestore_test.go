@@ -194,3 +194,27 @@ func TestMutationRunsRoundTripKeepsUnavailableApartFromZero(t *testing.T) {
 		t.Fatalf("mutation runs = %+v, %v; want %+v", got, err, want)
 	}
 }
+
+func TestCheckRunsRoundTripKeepsQueueRunTimesHolderAndStages(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	queued := time.Date(2026, 12, 2, 10, 0, 0, 7, time.UTC)
+	want := []report.CheckRunRow{
+		{RunID: "a/1", Commit: "a", Role: "maker", Holder: report.HolderMerge, Check: "ci", QueuedAt: queued,
+			StartedAt: queued.Add(time.Minute), FinishedAt: queued.Add(21 * time.Minute), Outcome: report.CheckRunPassed,
+			Stages: []report.Stage{{Name: "lint", DurationMS: 5000}}},
+		{RunID: "b/2", Commit: "b", Role: "viceroy", Holder: report.HolderViceroyBootstrap, Check: "ci", QueuedAt: queued,
+			StartedAt: queued, FinishedAt: queued.Add(45 * time.Minute), Outcome: report.CheckRunTimeout, Stages: nil},
+	}
+	if err := s.RecordCheckRuns(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.CheckRuns(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want[1].Stages = []report.Stage{}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("check runs = %+v, want %+v", got, want)
+	}
+}

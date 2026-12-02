@@ -174,7 +174,23 @@ func (c ContainerRunner) Run(ctx context.Context, dir, command string) (RunResul
 		c.Engine, shellQuote(name), labels.String(), shellQuote(l.Memory), l.Pids, shellQuote(l.CPUs),
 		shellQuote(dir), goModCacheVolume, goModCachePath, goBuildCacheVolume, goBuildCachePath,
 		goModCachePath, goBuildCachePath, shellQuote(c.Image), shellQuote(command))
+	// Stop the container the moment the request is cancelled or times out: the
+	// engine client Inner runs is only signalled and can take stopGrace to
+	// exit, and a client that outlives its cancelled request would leave the
+	// check running for the full timeout.
+	runDone := make(chan struct{})
+	removedOnCancel := make(chan struct{})
+	go func() {
+		defer close(removedOnCancel)
+		select {
+		case <-ctx.Done():
+			c.remove(name)
+		case <-runDone:
+		}
+	}()
 	res, err := c.Inner.Run(ctx, dir, wrapped)
+	close(runDone)
+	<-removedOnCancel
 	if err == nil {
 		err = c.classify(name, res.ExitCode)
 	}

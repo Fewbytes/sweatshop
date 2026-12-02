@@ -328,6 +328,10 @@ type Checks struct {
 	// A run that hits it is a runner error: the witness signs nothing, so a
 	// hung or starved check can never become signed evidence of failure.
 	Timeout string `toml:"timeout,omitempty"`
+	// WarnAfter is how long a check may run before the line warns on the
+	// channel that it is getting close to Timeout (Go duration, default
+	// DefaultWarnAfterFraction of the timeout in force).
+	WarnAfter string `toml:"warn_after,omitempty"`
 	// ColdTimeout bounds each check run of a cold run (Go duration, default
 	// defaultColdCheckTimeout): empty caches make the checks download and
 	// compile everything, which takes longer than a warm run.
@@ -350,6 +354,20 @@ const (
 	DefaultCheckTimeout     = 30 * time.Minute
 	defaultColdCheckTimeout = 2 * time.Hour
 )
+
+// DefaultWarnAfterFraction is the part of a check's timeout after which the
+// line warns when checks.warn_after is not set.
+const DefaultWarnAfterFraction = 0.6
+
+// WarnAfterDuration is how long a check with the given timeout may run before
+// the line warns; empty means DefaultWarnAfterFraction of the timeout. Parse
+// rejects malformed values.
+func (c Checks) WarnAfterDuration(timeout time.Duration) time.Duration {
+	if d, err := time.ParseDuration(c.WarnAfter); err == nil && d > 0 {
+		return d
+	}
+	return time.Duration(float64(timeout) * DefaultWarnAfterFraction)
+}
 
 // ColdTimeoutDuration is the per-check timeout of a cold run; empty means the
 // default. Parse rejects malformed values.
@@ -527,6 +545,11 @@ func (c Constitution) validate() error {
 	if c.Checks.ColdTimeout != "" {
 		if d, err := time.ParseDuration(c.Checks.ColdTimeout); err != nil || d <= 0 {
 			return fmt.Errorf("checks.cold_timeout %q: want a positive duration like 2h", c.Checks.ColdTimeout)
+		}
+	}
+	if c.Checks.WarnAfter != "" {
+		if d, err := time.ParseDuration(c.Checks.WarnAfter); err != nil || d <= 0 {
+			return fmt.Errorf("checks.warn_after %q: want a positive duration like 20m", c.Checks.WarnAfter)
 		}
 	}
 	if c.Checks.Timeout != "" {

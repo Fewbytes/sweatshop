@@ -32,8 +32,13 @@ type Check struct {
 	ExitCode   int
 	Duration   time.Duration
 	EvidenceID string
-	Output     string       // evidence log, included in the failure body
-	Tests      []TestResult // per-test results parsed from the check's `go test -json` output
+	StartedAt  time.Time
+	FinishedAt time.Time
+	// Stages is where the check's time went: the stages its command reported
+	// (see StageTimingsFile), or one stage covering the whole command.
+	Stages []Stage
+	Output string       // evidence log, included in the failure body
+	Tests  []TestResult // per-test results parsed from the check's `go test -json` output
 }
 
 // TestOutcome is how one test ended.
@@ -65,14 +70,21 @@ const (
 
 // Run is one witness run over a commit.
 type Run struct {
-	Commit     string
-	Tree       string
-	Role       string
-	AgentID    string
-	Runner     string
+	Commit  string
+	Tree    string
+	Role    string
+	AgentID string
+	Runner  string
+	// QueuedAt is when the request that ran the checks began waiting for the
+	// check slot; Holder is what kind of request it was.
+	QueuedAt   time.Time
+	Holder     Holder
 	StartedAt  time.Time
 	FinishedAt time.Time
 	Checks     []Check
+	// Cut is the check an infra run was running when it was cut short; nil when
+	// the run ended between checks.
+	Cut *CutCheck
 	// Infra is why the run could not judge the commit ("" when it did).
 	Infra string
 }
@@ -343,6 +355,8 @@ type Reporter struct {
 	Runs    RunStore
 	Tests   TestStore
 	Checks  CheckStore
+	// CheckRuns records every check execution, timed-out ones included.
+	CheckRuns CheckRunStore
 }
 
 // Publish uploads the XML and HTML reports (keyed by commit and finish time so
@@ -369,6 +383,11 @@ func (p Reporter) Publish(ctx context.Context, r Run) error {
 	if p.Checks != nil {
 		if err := p.Checks.RecordChecks(ctx, checkRows(r)); err != nil {
 			errs = append(errs, fmt.Errorf("record checks: %w", err))
+		}
+	}
+	if p.CheckRuns != nil {
+		if err := p.CheckRuns.RecordCheckRuns(ctx, checkRunRows(r)); err != nil {
+			errs = append(errs, fmt.Errorf("record check runs: %w", err))
 		}
 	}
 	if p.Objects != nil {

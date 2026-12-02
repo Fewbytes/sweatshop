@@ -95,6 +95,9 @@ type Server struct {
 	// reporter is shared by every station's witness; OpenStore points it at the database.
 	reporter *report.Reporter
 
+	// running tracks the checks executing now, across every station's witness.
+	running *witness.RunningChecks
+
 	// kaizenRequest is the latest request for a Kaizen run, in memory: after
 	// a restart of line serve Heijunka simply asks again.
 	kaizenMu      sync.Mutex
@@ -234,6 +237,7 @@ func NewFromLine(l linedir.Line) (*Server, error) {
 		return nil, err
 	}
 	s.reporter = &report.Reporter{Objects: objects}
+	s.running = &witness.RunningChecks{}
 	tokens := map[string]string{}
 	for _, ls := range l.Stations {
 		key, err := attest.LoadPrivateKey(ls.KeyFile)
@@ -266,6 +270,7 @@ func NewFromLine(l linedir.Line) (*Server, error) {
 				CheckoutDir: filepath.Join(ls.StateDir, "checkouts"),
 				Upstream:    l.Remote,
 				Reporter:    s.reporter,
+				Running:     s.running,
 			},
 		})
 	}
@@ -287,7 +292,7 @@ func (s *Server) OpenStore(ctx context.Context, dir string) error {
 		return err
 	}
 	s.Store = store
-	s.reporter.Runs, s.reporter.Tests, s.reporter.Checks = store, store, store
+	s.reporter.Runs, s.reporter.Tests, s.reporter.Checks, s.reporter.CheckRuns = store, store, store, store
 	return nil
 }
 
@@ -411,12 +416,18 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, st *Station) (str
 	}
 	switch {
 	case path == "/v1/attest" || path == "/v1/merge":
+		holder := report.HolderAttest
+		if path == "/v1/merge" {
+			holder = report.HolderMerge
+		}
+		r = r.WithContext(witness.WithRequest(r.Context(), witness.Request{Holder: holder, QueuedAt: time.Now()}))
 		if !s.acquire() {
 			return "", errBusy
 		}
 		defer s.busy.Store(false)
 		return s.bundle(w, r, st, path == "/v1/merge")
 	case path == "/v1/attest-line":
+		r = r.WithContext(witness.WithRequest(r.Context(), witness.Request{Holder: report.HolderAttest, QueuedAt: time.Now()}))
 		if !s.acquire() {
 			return "", errBusy
 		}

@@ -725,3 +725,52 @@ func TestEventsRecordSubmitAndMerge(t *testing.T) {
 		t.Fatalf("events = %+v", events)
 	}
 }
+
+func TestCiStatsAndMetricsRoutesSeparateQueueFromRunTimeAndShowRunningAge(t *testing.T) {
+	r := newRig(t)
+	now := time.Now()
+	if err := r.srv.Store.RecordCheckRuns(r.ctx, []report.CheckRunRow{
+		{RunID: "r1", Commit: "a", Holder: report.HolderMerge, Check: "ci", QueuedAt: now.Add(-50 * time.Minute), StartedAt: now.Add(-45 * time.Minute),
+			FinishedAt: now, Outcome: report.CheckRunTimeout, Stages: []report.Stage{{Name: "test", DurationMS: 2700000}}}}); err != nil {
+		t.Fatal(err)
+	}
+	code, body := r.raw("GET", "/v1/ci/stats?since=1d", r.token("andon-1"), nil)
+	var sums []cistats.CheckSummary
+	if code != http.StatusOK || json.Unmarshal([]byte(body), &sums) != nil || len(sums) != 1 {
+		t.Fatalf("ci stats: %d %s", code, body)
+	}
+	if s := sums[0]; s.QueueP50MS != 300000 || s.RunP50MS != 2700000 || s.Timeouts != 1 || len(s.Stages) != 1 || s.Stages[0].Stage != "test" {
+		t.Fatalf("ci stats = %+v, want 5m queue, 45m run, one timeout, the test stage", s)
+	}
+	end := r.srv.running.Begin(witness.RunningCheck{Check: "ci", Holder: report.HolderAttest, StartedAt: now.Add(-3 * time.Minute)})
+	defer end()
+	code, body = r.raw("GET", "/metrics", r.token("maker-1"), nil)
+	for _, want := range []string{
+		`sweatshop_check_duration_seconds{check="ci",quantile="0.95"} 2700`,
+		`sweatshop_check_queue_seconds{check="ci",quantile="0.95"} 300`,
+		`sweatshop_check_timeouts_total{check="ci"} 1`,
+		`sweatshop_check_running_age_seconds{check="ci",holder="attest"}`,
+	} {
+		if code != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("metrics: %d lack %q:\n%s", code, want, body)
+		}
+	}
+}
+
+func TestCheckWatchWarnsOnceWhenARunningCheckPassesItsWarnAfter(t *testing.T) {
+	started := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	srv := &Server{running: &witness.RunningChecks{}}
+	srv.running.Begin(witness.RunningCheck{Check: "ci", Commit: "abcdef0123456789", Holder: report.HolderViceroyBootstrap,
+		StartedAt: started, Timeout: 45 * time.Minute, WarnAfter: 27 * time.Minute})
+	var posts []string
+	w := &CheckWatch{Server: srv, Announce: func(_ context.Context, text string) error { posts = append(posts, text); return nil }}
+	for _, at := range []time.Duration{20 * time.Minute, 28 * time.Minute, 40 * time.Minute} {
+		if err := w.Check(context.Background(), started.Add(at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := "check ci on abcdef012345 (viceroy_bootstrap) has run 28m0s of its 45m0s timeout"
+	if len(posts) != 1 || posts[0] != want {
+		t.Fatalf("posts = %q, want exactly %q", posts, want)
+	}
+}

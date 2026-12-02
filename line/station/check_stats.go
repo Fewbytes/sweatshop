@@ -9,7 +9,8 @@ import (
 
 // checkStats serves GET /v1/ci/stats?since=&check=&commit= (a
 // []cistats.CheckSummary as JSON): per-check run counts, failure rate,
-// duration percentiles and flaky commits, read-only for every station.
+// duration percentiles, queue wait and run time (told apart), timeouts, stage
+// timings and flaky commits, read-only for every station.
 func (s *Server) checkStats(w http.ResponseWriter, r *http.Request) (string, error) {
 	if s.Store == nil {
 		return "", fail(http.StatusServiceUnavailable, "no run store")
@@ -23,7 +24,12 @@ func (s *Server) checkStats(w http.ResponseWriter, r *http.Request) (string, err
 	if err != nil {
 		return "", err
 	}
-	sums := cistats.ComputeChecks(rows, cistats.CheckFilter{Since: since, Check: q.Get("check"), Commit: q.Get("commit")})
+	runs, err := s.Store.CheckRuns(r.Context())
+	if err != nil {
+		return "", err
+	}
+	filter := cistats.CheckFilter{Since: since, Check: q.Get("check"), Commit: q.Get("commit")}
+	sums := cistats.WithTimings(cistats.ComputeChecks(rows, filter), runs, filter)
 	writeJSON(w, http.StatusOK, sums)
 	return "ci stats", nil
 }

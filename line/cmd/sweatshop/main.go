@@ -547,6 +547,8 @@ func lineServe(args []string, stdout io.Writer) error {
 		go ch.Run(pollCtx)
 		watch := &station.MakerWatch{Server: srv, Announce: ch.Announce, Started: time.Now()}
 		go watch.Run(pollCtx)
+		checkWatch := &station.CheckWatch{Server: srv, Announce: ch.Announce}
+		go checkWatch.Run(pollCtx)
 	}
 	fmt.Fprintf(stdout, "station api for %s on %s\n", l.Dir, *addr)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

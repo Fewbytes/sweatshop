@@ -53,3 +53,43 @@ func TestCheckTextNamesFlakyCommits(t *testing.T) {
 		t.Fatalf("text = %q", text)
 	}
 }
+
+func checkRun(check string, queued, started, finished time.Duration, outcome report.CheckRunOutcome, stages ...report.Stage) report.CheckRunRow {
+	return report.CheckRunRow{
+		RunID: check, Commit: "c1", Holder: report.HolderMerge, Check: check,
+		QueuedAt: t0.Add(queued), StartedAt: t0.Add(started), FinishedAt: t0.Add(finished), Outcome: outcome, Stages: stages,
+	}
+}
+
+func TestWithTimingsSeparatesQueueWaitFromRunTimeAndCountsTimeouts(t *testing.T) {
+	runs := []report.CheckRunRow{
+		checkRun("ci", 0, 10*time.Minute, 30*time.Minute, report.CheckRunPassed, report.Stage{Name: "lint", DurationMS: 60000}, report.Stage{Name: "test", DurationMS: 900000}),
+		checkRun("ci", time.Hour, time.Hour+time.Minute, time.Hour+46*time.Minute, report.CheckRunTimeout),
+	}
+	sums := WithTimings(ComputeChecks(nil, CheckFilter{}), runs, CheckFilter{})
+	if len(sums) != 1 {
+		t.Fatalf("summaries = %+v, want one for ci even without a judged result", sums)
+	}
+	s := sums[0]
+	if s.Executions != 2 || s.Timeouts != 1 || s.QueueMaxMS != 600000 || s.RunMaxMS != 45*60*1000 || s.QueueP50MS != 60000 || s.RunP50MS != 20*60*1000 {
+		t.Fatalf("timing = %+v; want queue and run time counted apart, one timeout", s)
+	}
+	if len(s.Stages) != 2 || s.Stages[0].Stage != "test" || s.Stages[0].MaxMS != 900000 || s.Stages[1].Stage != "lint" {
+		t.Fatalf("stages = %+v, want the slowest stage first", s.Stages)
+	}
+}
+
+func TestCheckPrometheusExposesDurationQueueTimeoutsAndRunningAge(t *testing.T) {
+	sums := []CheckSummary{{Check: "ci", RunP95MS: 2220000, QueueP95MS: 5000, Timeouts: 1}}
+	text := CheckPrometheus(sums, sums, []RunningAge{{Check: "ci", Holder: "merge", Age: 20 * time.Minute}})
+	for _, want := range []string{
+		`sweatshop_check_duration_seconds{check="ci",quantile="0.95"} 2220`,
+		`sweatshop_check_queue_seconds{check="ci",quantile="0.95"} 5`,
+		`sweatshop_check_timeouts_total{check="ci"} 1`,
+		`sweatshop_check_running_age_seconds{check="ci",holder="merge"} 1200`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("metrics lack %q:\n%s", want, text)
+		}
+	}
+}

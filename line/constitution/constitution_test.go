@@ -832,3 +832,19 @@ func TestDeploysTriggersEnabledByConstitution(t *testing.T) {
 		t.Fatalf("triggers: %+v", c.Deploys)
 	}
 }
+
+func TestChecksWarnAfterDefaultsToSixtyPercentOfTimeoutAndRejectsGarbage(t *testing.T) {
+	if got := (Checks{}).WarnAfterDuration(45 * time.Minute); got != 27*time.Minute {
+		t.Fatalf("default warn_after = %s, want 27m", got)
+	}
+	if got := (Checks{WarnAfter: "10m"}).WarnAfterDuration(45 * time.Minute); got != 10*time.Minute {
+		t.Fatalf("warn_after = %s, want 10m", got)
+	}
+	_, encoded := publicKey(t)
+	for _, bad := range []string{"soon", "-5m", "0s"} {
+		doc := strings.Replace(containerDoc(encoded, ""), "[[checks.required]]", "[checks]\nwarn_after = \""+bad+"\"\n\n[[checks.required]]", 1)
+		if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), "checks.warn_after") {
+			t.Errorf("warn_after %q: err = %v, want a checks.warn_after error", bad, err)
+		}
+	}
+}

@@ -148,6 +148,30 @@ func (s *Store) RecordChecks(ctx context.Context, rows []report.CheckRow) error 
 	return tx.Commit()
 }
 
+// RecordCheckRuns saves one run's check executions in one transaction. It
+// implements report.CheckRunStore.
+func (s *Store) RecordCheckRuns(ctx context.Context, rows []report.CheckRunRow) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, r := range rows {
+		stages, err := json.Marshal(append([]report.Stage{}, r.Stages...))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO check_run (run_id, commit_sha, role, holder, check_name, queued_at, started_at, finished_at, outcome, stages)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			r.RunID, r.Commit, r.Role, string(r.Holder), r.Check, formatTime(r.QueuedAt), formatTime(r.StartedAt),
+			formatTime(r.FinishedAt), string(r.Outcome), string(stages)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // execer is the part of *sql.DB and *sql.Tx the inserts need.
 type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -252,6 +276,39 @@ func (s *Store) Checks(ctx context.Context) ([]report.CheckRow, error) {
 		if r.StartedAt, err = parseTime(started); err != nil {
 			return nil, err
 		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// CheckRuns returns every saved check execution, oldest first.
+func (s *Store) CheckRuns(ctx context.Context) ([]report.CheckRunRow, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT run_id, commit_sha, role, holder, check_name, queued_at, started_at, finished_at, outcome, stages
+		 FROM check_run ORDER BY seq`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []report.CheckRunRow
+	for rows.Next() {
+		var r report.CheckRunRow
+		var holder, queued, started, finished, outcome, stages string
+		if err := rows.Scan(&r.RunID, &r.Commit, &r.Role, &holder, &r.Check, &queued, &started, &finished, &outcome, &stages); err != nil {
+			return nil, err
+		}
+		for _, f := range []struct {
+			into *time.Time
+			from string
+		}{{&r.QueuedAt, queued}, {&r.StartedAt, started}, {&r.FinishedAt, finished}} {
+			if *f.into, err = parseTime(f.from); err != nil {
+				return nil, err
+			}
+		}
+		if err := json.Unmarshal([]byte(stages), &r.Stages); err != nil {
+			return nil, fmt.Errorf("stored check stages %q: %w", stages, err)
+		}
+		r.Holder, r.Outcome = report.Holder(holder), report.CheckRunOutcome(outcome)
 		out = append(out, r)
 	}
 	return out, rows.Err()

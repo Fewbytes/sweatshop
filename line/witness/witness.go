@@ -62,6 +62,9 @@ type Witness struct {
 	// under the constitution's cold_timeout, to prove the line builds from
 	// nothing. The signed predicate is the same as for a warm run.
 	Cold bool
+	// Running, when set, tracks the checks this witness is executing; the
+	// station shares one across its witnesses.
+	Running *RunningChecks
 
 	mu    sync.Mutex
 	swept bool
@@ -218,7 +221,9 @@ var errCheckTimeout = errors.New("check timed out")
 //
 // The Go caches are an optimisation only: an empty volume is a normal state,
 // so GOPROXY stays at its default and the run downloads and fills the volume.
-const checkEnv = `export GOFLAGS="${GOFLAGS:+$GOFLAGS }-json -mod=readonly"; `
+//   - SWEATSHOP_STAGE_TIMINGS names the file where the check may write its
+//     stage timings (report.StageTimingsFile).
+const checkEnv = `export GOFLAGS="${GOFLAGS:+$GOFLAGS }-json -mod=readonly" SWEATSHOP_STAGE_TIMINGS="$PWD/` + report.StageTimingsFile + `"; `
 
 // coldCheckEnv replaces checkEnv in a cold run: fresh throwaway caches, so the
 // volumes stay untouched.
@@ -234,6 +239,10 @@ func (w *Witness) run(ctx context.Context, commit, tree, checkout string, docsOn
 	}
 	passed := true
 	started := w.now()
+	req, ok := ctx.Value(requestKey{}).(Request)
+	if !ok {
+		req = Request{Holder: report.HolderUnattributed, QueuedAt: started}
+	}
 	var timings []report.Check
 	timeout, prefix := w.Constitution.Checks.TimeoutDuration(), checkEnv
 	if w.Cold {
@@ -248,9 +257,17 @@ func (w *Witness) run(ctx context.Context, commit, tree, checkout string, docsOn
 		}
 		checkCtx, cancel := context.WithTimeoutCause(ctx, timeout, errCheckTimeout)
 		checkStart := w.now()
+		clearStageTimings(checkout)
+		endRunning := w.Running.Begin(RunningCheck{
+			Check: check.Name, Commit: commit, Holder: req.Holder, StartedAt: checkStart,
+			Timeout: timeout, WarnAfter: w.Constitution.Checks.WarnAfterDuration(timeout),
+		})
 		run, err := w.Runner.Run(checkCtx, checkout, prefix+check.Command)
-		elapsed := w.now().Sub(checkStart)
+		endRunning()
+		checkEnd := w.now()
+		elapsed := checkEnd.Sub(checkStart)
 		cut := checkCtx.Err() != nil
+		timedOut := cut && ctx.Err() == nil
 		cancel()
 		// A check that timed out or was cancelled is a runner error, never a
 		// signed failure: otherwise starving a check would let an agent mint
@@ -258,7 +275,7 @@ func (w *Witness) run(ctx context.Context, commit, tree, checkout string, docsOn
 		// run is still reported, as infra, so it shows in the CI metrics
 		// without counting against any test.
 		switch {
-		case cut && ctx.Err() == nil:
+		case timedOut:
 			err = fmt.Errorf("run check %s: timed out after %s", check.Name, timeout)
 		case cut:
 			err = fmt.Errorf("run check %s: %w", check.Name, ctx.Err())
@@ -268,7 +285,9 @@ func (w *Witness) run(ctx context.Context, commit, tree, checkout string, docsOn
 		if err != nil {
 			w.publish(ctx, report.Run{
 				Commit: commit, Tree: tree, Role: w.Role, AgentID: w.AgentID, Runner: predicate.Runner,
+				QueuedAt: req.QueuedAt, Holder: req.Holder,
 				StartedAt: started, FinishedAt: w.now().UTC(), Checks: timings, Infra: err.Error(),
+				Cut: &report.CutCheck{Name: check.Name, StartedAt: checkStart, FinishedAt: checkEnd, TimedOut: timedOut},
 			})
 			return AttestResult{}, err
 		}
@@ -278,6 +297,7 @@ func (w *Witness) run(ctx context.Context, commit, tree, checkout string, docsOn
 		timings = append(timings, report.Check{
 			Name: check.Name, Command: check.Command, ExitCode: run.ExitCode,
 			Duration: elapsed, EvidenceID: run.EvidenceID, Tests: report.ParseGoTestJSON(run.Output),
+			StartedAt: checkStart, FinishedAt: checkEnd, Stages: readStages(checkout, check.Name, elapsed),
 		})
 		if run.ExitCode != 0 {
 			passed = false
@@ -295,6 +315,7 @@ func (w *Witness) run(ctx context.Context, commit, tree, checkout string, docsOn
 	}
 	w.publish(ctx, report.Run{
 		Commit: commit, Tree: tree, Role: w.Role, AgentID: w.AgentID, Runner: predicate.Runner,
+		QueuedAt: req.QueuedAt, Holder: req.Holder,
 		StartedAt: started, FinishedAt: predicate.FinishedAt, Checks: timings,
 	})
 	return AttestResult{Commit: commit, Passed: passed, Statement: statement, Envelope: &env}, nil

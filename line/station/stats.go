@@ -47,6 +47,17 @@ func (s *Server) ciStats(w http.ResponseWriter, r *http.Request, metrics bool) (
 		return "stats", nil
 	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-	_, err = w.Write([]byte(sum.Prometheus(cistats.Compute(runs, nil, time.Time{}))))
+	checkRuns, err := s.Store.CheckRuns(r.Context())
+	if err != nil {
+		return "", err
+	}
+	var running []cistats.RunningAge
+	for _, c := range s.running.Snapshot() {
+		running = append(running, cistats.RunningAge{Check: c.Check, Holder: string(c.Holder), Age: c.Age(now)})
+	}
+	text := sum.Prometheus(cistats.Compute(runs, nil, time.Time{})) + cistats.CheckPrometheus(
+		cistats.WithTimings(nil, checkRuns, cistats.CheckFilter{Since: since}),
+		cistats.WithTimings(nil, checkRuns, cistats.CheckFilter{}), running)
+	_, err = w.Write([]byte(text))
 	return "metrics", err
 }
