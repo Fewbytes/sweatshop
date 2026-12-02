@@ -241,3 +241,15 @@ needs before delegating anything beyond bugs and chores.
   delegation?
 - Is a failing give-up rate in a category grounds to disable its delegation
   automatically, or only to alert?
+
+## King's batch and pre-approval words
+
+Two more channel messages from the king, recognised by the line like
+`approve <id>`: `approve children of <epic>` approves every open descendant
+not yet on the line; `approve new cards under <epic> for <N>h` (N 1..72,
+`MaxPreApproval`) records a window in the epic ledger during which the offer
+route puts new non-epic cards under that epic straight on the line. The
+window is bounded to one open epic and expires; the viceroy cannot type
+either form. This needs no constitution delegation, since the authority is
+the king's message; a longer or standing grant would, and stays a
+constitution change.

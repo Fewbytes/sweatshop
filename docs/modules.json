@@ -14,8 +14,8 @@
     "agentsh/cmd/agentsh": {
       "entry_point_count": 0,
       "entry_points": [],
-      "hidden_coupling_ratio": 0.75,
-      "hotspot_rank": 21,
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 33,
       "imported_by": [],
       "imports": [
         "agentsh/internal/rpc",
@@ -24,28 +24,28 @@
         "agentsh/internal/workspace"
       ],
       "lcom4": 1,
-      "measured_at_commit": "87fb48747326259c719a27da09fc6cd8ae71ee84",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/cmd/agentsh-analytics": {
       "entry_point_count": 0,
       "entry_points": [],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 47,
+      "hotspot_rank": 59,
       "imported_by": [],
       "imports": [
         "agentsh/internal/exporter",
         "agentsh/internal/workspace"
       ],
       "lcom4": 1,
-      "measured_at_commit": "bbcf27d6603ada692f221af64b46106f2cc78497",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/cmd/agentshd": {
       "entry_point_count": 0,
       "entry_points": [],
-      "hidden_coupling_ratio": 0.5,
-      "hotspot_rank": 35,
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 60,
       "imported_by": [],
       "imports": [
         "agentsh/internal/config",
@@ -55,7 +55,7 @@
         "agentsh/internal/workspace"
       ],
       "lcom4": 1,
-      "measured_at_commit": "bbcf27d6603ada692f221af64b46106f2cc78497",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/analyzer": {
@@ -75,13 +75,13 @@
         "MaskVariables"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 11,
+      "hotspot_rank": 61,
       "imported_by": [
         "agentsh/internal/daemon"
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "406149bd7023e94beb32d4392de995fac1971450",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/config": {
@@ -111,8 +111,8 @@
         "NewWithConfig",
         "Server"
       ],
-      "hidden_coupling_ratio": 0.3,
-      "hotspot_rank": 11,
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 26,
       "imported_by": [
         "agentsh/cmd/agentshd"
       ],
@@ -129,7 +129,7 @@
         "agentsh/internal/workspace"
       ],
       "lcom4": 1,
-      "measured_at_commit": "6d7eb899137582bbfdb16c10de464402f89ef47a",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/executor": {
@@ -148,8 +148,8 @@
         "DetectCgroup",
         "Executor"
       ],
-      "hidden_coupling_ratio": 0.556,
-      "hotspot_rank": 4,
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 27,
       "imported_by": [
         "agentsh/internal/daemon",
         "agentsh/internal/integration"
@@ -162,7 +162,7 @@
         "agentsh/internal/testwait"
       ],
       "lcom4": 1,
-      "measured_at_commit": "406149bd7023e94beb32d4392de995fac1971450",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/exporter": {
@@ -177,7 +177,7 @@
         "WriteParquet"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 40,
+      "hotspot_rank": 62,
       "imported_by": [
         "agentsh/cmd/agentsh-analytics"
       ],
@@ -186,21 +186,21 @@
         "agentsh/internal/workspace"
       ],
       "lcom4": 1,
-      "measured_at_commit": "bbcf27d6603ada692f221af64b46106f2cc78497",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/integration": {
       "entry_point_count": 0,
       "entry_points": [],
-      "hidden_coupling_ratio": 1.0,
-      "hotspot_rank": 65,
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 63,
       "imported_by": [],
       "imports": [
         "agentsh/internal/executor",
         "agentsh/internal/storage"
       ],
       "lcom4": 1,
-      "measured_at_commit": "938efddb90d0a977c3268684b286b322ad421b72",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/mcp": {
@@ -209,8 +209,8 @@
         "New",
         "Server"
       ],
-      "hidden_coupling_ratio": 0.5,
-      "hotspot_rank": 39,
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 64,
       "imported_by": [
         "agentsh/cmd/agentshd"
       ],
@@ -220,7 +220,7 @@
         "agentsh/internal/workspace"
       ],
       "lcom4": 1,
-      "measured_at_commit": "bbcf27d6603ada692f221af64b46106f2cc78497",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/output": {
@@ -240,7 +240,7 @@
         "Read"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 3,
+      "hotspot_rank": 13,
       "imported_by": [
         "agentsh/internal/daemon",
         "agentsh/internal/executor"
@@ -249,7 +249,7 @@
         "agentsh/internal/storage"
       ],
       "lcom4": 1,
-      "measured_at_commit": "318c2ed7ed6ccc97285cc63f820a944cc2965377",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/rpc": {
@@ -268,8 +268,8 @@
         "BashServiceStatusRequest",
         "BashStateRequest"
       ],
-      "hidden_coupling_ratio": 0.4,
-      "hotspot_rank": 41,
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 48,
       "imported_by": [
         "agentsh/cmd/agentsh",
         "agentsh/internal/daemon",
@@ -277,7 +277,7 @@
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "6d7eb899137582bbfdb16c10de464402f89ef47a",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/service": {
@@ -293,15 +293,15 @@
         "StdoutRegexPredicate",
         "WaitReady"
       ],
-      "hidden_coupling_ratio": 1.0,
-      "hotspot_rank": 39,
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 65,
       "imported_by": [
         "agentsh/internal/daemon",
         "agentsh/internal/executor"
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "3abbff81bcd710f8774b1be7956957998cf6ee9c",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package service evaluates readiness predicates for named background"
     },
     "agentsh/internal/session": {
@@ -314,13 +314,13 @@
         "StateCaptureScript"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 43,
+      "hotspot_rank": 66,
       "imported_by": [
         "agentsh/internal/executor"
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "406149bd7023e94beb32d4392de995fac1971450",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/storage": {
@@ -340,7 +340,7 @@
         "InvocationState"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 8,
+      "hotspot_rank": 24,
       "imported_by": [
         "agentsh/cmd/agentsh",
         "agentsh/internal/daemon",
@@ -351,7 +351,7 @@
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "6d7eb899137582bbfdb16c10de464402f89ef47a",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "agentsh/internal/testwait": {
@@ -397,7 +397,7 @@
         "Resolve"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 49,
+      "hotspot_rank": 68,
       "imported_by": [
         "agentsh/cmd/agentsh",
         "agentsh/cmd/agentsh-analytics",
@@ -408,7 +408,7 @@
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "54f0a70b49cae942c9a0228703f9ef32ed1fff0f",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": ""
     },
     "bughunt/cmd/bughunt": {
@@ -460,14 +460,14 @@
         "Load"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 51,
+      "hotspot_rank": 46,
       "imported_by": [
         "bughunt/internal/cli",
         "bughunt/internal/scan"
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "bbcf27d6603ada692f221af64b46106f2cc78497",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package config loads .bughunt/config.yaml. An absent or empty file is valid"
     },
     "bughunt/internal/detector": {
@@ -513,14 +513,14 @@
         "SeverityMedium"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 64,
+      "hotspot_rank": 57,
       "imported_by": [
         "bughunt/internal/detector",
         "bughunt/internal/scan"
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "3abbff81bcd710f8774b1be7956957998cf6ee9c",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package finding defines the normalized output of every detector and the"
     },
     "bughunt/internal/gitinfo": {
@@ -808,7 +808,7 @@
         "Expander"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 54,
+      "hotspot_rank": 47,
       "imported_by": [
         "depmaint/cmd/depmaint"
       ],
@@ -816,7 +816,7 @@
         "depmaint/internal/expander"
       ],
       "lcom4": 1,
-      "measured_at_commit": "938efddb90d0a977c3268684b286b322ad421b72",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package jvmexpander implements the depmaint JVM expander for Gradle"
     },
     "depmaint/internal/nodeexpander": {
@@ -919,7 +919,7 @@
         "Snapshot"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 50,
+      "hotspot_rank": 44,
       "imported_by": [
         "depmaint/internal/cli",
         "depmaint/internal/store"
@@ -928,7 +928,7 @@
         "depmaint/internal/expander"
       ],
       "lcom4": 1,
-      "measured_at_commit": "bbcf27d6603ada692f221af64b46106f2cc78497",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package snapshot builds a content-addressed graph snapshot from whatever"
     },
     "depmaint/internal/store": {
@@ -1250,7 +1250,7 @@
         "Git"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 58,
+      "hotspot_rank": 53,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/gemba",
@@ -1266,7 +1266,7 @@
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "938efddb90d0a977c3268684b286b322ad421b72",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package gittest builds repository fixtures for tests by running the git"
     },
     "line/guard": {
@@ -1286,7 +1286,7 @@
         "ReasonBlobForbidden"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 17,
+      "hotspot_rank": 12,
       "imported_by": [
         "line/andon",
         "line/cmd/sweatshop",
@@ -1304,7 +1304,7 @@
         "line/gitx/gittest"
       ],
       "lcom4": 2,
-      "measured_at_commit": "6d7eb899137582bbfdb16c10de464402f89ef47a",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package guard is the merge guard: the only writer of the guarded branch."
     },
     "line/guidance": {
@@ -1316,7 +1316,7 @@
         "Writer"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 61,
+      "hotspot_rank": 54,
       "imported_by": [
         "line/gemba",
         "line/kaizen",
@@ -1326,7 +1326,7 @@
         "line/constitution"
       ],
       "lcom4": 1,
-      "measured_at_commit": "3abbff81bcd710f8774b1be7956957998cf6ee9c",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package guidance holds the code-quality guides the line's code-writing"
     },
     "line/harness": {
@@ -1387,7 +1387,7 @@
         "Until"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 62,
+      "hotspot_rank": 55,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/maker",
@@ -1396,7 +1396,7 @@
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "3abbff81bcd710f8774b1be7956957998cf6ee9c",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package testwait is the one place line tests wait on wall-clock time. It"
     },
     "line/kaizen": {
@@ -1411,7 +1411,7 @@
         "Runner"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 26,
+      "hotspot_rank": 21,
       "imported_by": [
         "line/cmd/sweatshop"
       ],
@@ -1425,7 +1425,7 @@
         "line/station"
       ],
       "lcom4": 1,
-      "measured_at_commit": "4586c267b41aabcd5b18f59b7b470e5faec76ff5",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package kaizen runs a Kaizen station: a host-side loop that, on a schedule"
     },
     "line/kaizen/signals": {
@@ -1584,7 +1584,7 @@
         "SSHAuth"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 58,
+      "hotspot_rank": 52,
       "imported_by": [
         "line/cmd/sweatshop"
       ],
@@ -1594,7 +1594,7 @@
         "line/gitx/gittest"
       ],
       "lcom4": 1,
-      "measured_at_commit": "54f0a70b49cae942c9a0228703f9ef32ed1fff0f",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package mirror publishes a line's refs to the storage mirrors its"
     },
     "line/purity": {
@@ -1614,13 +1614,13 @@
         "SourceFS"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 72,
+      "hotspot_rank": 14,
       "imported_by": [
         "line/cmd/sweatshop"
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package purity tags the functions of Go modules deterministic or"
     },
     "line/quadlet": {
@@ -1637,7 +1637,7 @@
         "WriteEnvFiles"
       ],
       "hidden_coupling_ratio": 0.333,
-      "hotspot_rank": 31,
+      "hotspot_rank": 25,
       "imported_by": [
         "line/cmd/sweatshop"
       ],
@@ -1646,7 +1646,7 @@
         "line/secret"
       ],
       "lcom4": 1,
-      "measured_at_commit": "9851d6073e2c5be16d8d7e670d9d70aab4edeca8",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package quadlet renders the systemd units of one line on a shared host:"
     },
     "line/report": {
@@ -1722,7 +1722,7 @@
         "SystemdCredential"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 53,
+      "hotspot_rank": 45,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/quadlet",
@@ -1731,11 +1731,11 @@
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "9851d6073e2c5be16d8d7e670d9d70aab4edeca8",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
-      "entry_point_count": 116,
+      "entry_point_count": 117,
       "entry_points": [
         "APIError",
         "AcceptanceAccepted",
@@ -1750,7 +1750,7 @@
         "AcceptanceRequested",
         "AcceptanceRetire"
       ],
-      "hidden_coupling_ratio": 0.0,
+      "hidden_coupling_ratio": 0.056,
       "hotspot_rank": 1,
       "imported_by": [
         "line/andon",
@@ -1781,7 +1781,7 @@
         "line/witness"
       ],
       "lcom4": 2,
-      "measured_at_commit": "bc210d1ddb0433cb92dc5127306551766bc38c21",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package station is the station API: the only way containerized agents reach"
     },
     "line/testhygiene": {
@@ -1812,7 +1812,7 @@
         "Prompt"
       ],
       "hidden_coupling_ratio": 0.714,
-      "hotspot_rank": 15,
+      "hotspot_rank": 10,
       "imported_by": [
         "line/cmd/sweatshop"
       ],
@@ -1820,7 +1820,7 @@
         "line/station"
       ],
       "lcom4": 1,
-      "measured_at_commit": "421e1e580a1d395d299a36e12341b1afc781456d",
+      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
       "purpose": "Package viceroy is the wake loop of the viceroy container: wait for the"
     },
     "line/witness": {

@@ -646,7 +646,11 @@ func (s *Server) offer(w http.ResponseWriter, r *http.Request, cards Cards, st *
 	if err != nil {
 		return "", err
 	}
-	if s.Guard.Constitution.Delegates(typ, ancestors, inherited) {
+	preVia, preApproved, err := s.preApprovedEpic(r.Context(), cards, ancestors)
+	if err != nil {
+		return "", err
+	}
+	if s.Guard.Constitution.Delegates(typ, ancestors, inherited) || (preApproved && typ != constitution.EpicType) {
 		res = Offer{Offered: true, Label: LabelLine}
 	}
 	if !slices.Contains(issue.Labels, res.Label) {
@@ -654,7 +658,11 @@ func (s *Server) offer(w http.ResponseWriter, r *http.Request, cards Cards, st *
 			return "", err
 		}
 	}
-	s.recordEvent(r.Context(), st, linestore.EventOffer, id, "label "+res.Label)
+	detail := "label " + res.Label
+	if res.Offered && preApproved && typ != constitution.EpicType && !s.Guard.Constitution.Delegates(typ, ancestors, inherited) {
+		detail += " (pre-approved by the king: " + preVia + ")"
+	}
+	s.recordEvent(r.Context(), st, linestore.EventOffer, id, detail)
 	writeJSON(w, http.StatusOK, res)
 	return fmt.Sprintf("offer %s label=%s", id, res.Label), nil
 }

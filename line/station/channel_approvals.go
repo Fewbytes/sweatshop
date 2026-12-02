@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Fewbytes/sweatshop/line/constitution"
 	"log"
 	"regexp"
 	"slices"
@@ -226,4 +227,62 @@ func (c *Channel) proposedChoices(ctx context.Context, typed string) ([]CommandC
 		choices = append(choices, CommandChoice{Name: string([]rune(name)[:min(len([]rune(name)), maxChoiceChars)]), Value: card.ID})
 	}
 	return choices, nil
+}
+
+// approveChildren approves every open, not yet approved descendant of epic id
+// in one go and returns the reply to show. The caller has checked the king;
+// each card's comment carries via, naming the batch form as the source.
+func (c *Channel) approveChildren(ctx context.Context, id, via string) string {
+	if c.Cards == nil {
+		return fmt.Sprintf("cannot approve children of %s: cards are not configured", id)
+	}
+	var approved []string
+	queue := []string{id}
+	for len(queue) > 0 {
+		children, err := c.listCards(ctx, ListFilter{Parent: queue[0]})
+		if err != nil {
+			log.Printf("channel: approve children of %s: %v", id, err)
+			return fmt.Sprintf("could not list children of %s", id)
+		}
+		queue = queue[1:]
+		for _, child := range children {
+			queue = append(queue, child.ID)
+			if slices.Contains(child.Labels, LabelLine) {
+				continue
+			}
+			if reply := c.approveCard(ctx, child.ID, via); reply != "approved "+child.ID {
+				return fmt.Sprintf("approved %d cards, then: %s", len(approved), reply)
+			}
+			approved = append(approved, child.ID)
+		}
+	}
+	if len(approved) == 0 {
+		return fmt.Sprintf("%s has no children awaiting approval", id)
+	}
+	return fmt.Sprintf("approved %d children of %s: %s", len(approved), id, strings.Join(approved, " "))
+}
+
+// preApproveEpic lets the cards the viceroy creates under epic id for the next
+// d go straight onto the line. Only an epic can be pre-approved, so the scope
+// is one epic's tree; the window is capped by MaxPreApproval.
+func (c *Channel) preApproveEpic(ctx context.Context, id string, d time.Duration, via string) string {
+	if c.Cards == nil || c.Epics == nil {
+		return fmt.Sprintf("cannot pre-approve under %s: not configured", id)
+	}
+	if d <= 0 || d > MaxPreApproval {
+		return fmt.Sprintf("cannot pre-approve under %s: want 1h..%s", id, MaxPreApproval)
+	}
+	raw, err := c.Cards.Show(ctx, id)
+	if err != nil {
+		log.Printf("channel: pre-approve under %s: %v", id, err)
+		return fmt.Sprintf("could not pre-approve under %s", id)
+	}
+	if typ, _ := cardLineage(raw, id); typ != constitution.EpicType {
+		return fmt.Sprintf("cannot pre-approve under %s: not an epic", id)
+	}
+	if err := c.Epics.PreApprove(id, via, d); err != nil {
+		log.Printf("channel: pre-approve under %s: %v", id, err)
+		return fmt.Sprintf("could not pre-approve under %s", id)
+	}
+	return fmt.Sprintf("cards created under %s in the next %s go straight onto the line", id, d)
 }

@@ -38,6 +38,8 @@ const (
 )
 
 var approveRe = regexp.MustCompile(`^approve ([a-z0-9-]+(\.[0-9]+)*)$`)
+var approveChildrenRe = regexp.MustCompile(`^approve children of ([a-z0-9-]+(\.[0-9]+)*)$`)
+var approveNewUnderRe = regexp.MustCompile(`^approve new cards under ([a-z0-9-]+(\.[0-9]+)*) for ([0-9]{1,3})h$`)
 var digitsRe = regexp.MustCompile(`^[0-9]{1,24}$`)
 
 // DiscordMessage is the part of a Discord message the line uses.
@@ -513,6 +515,15 @@ func (c *Channel) command(ctx context.Context, m InboxMessage) {
 	}
 	if sub := approveWorkloadRe.FindStringSubmatch(m.Text); sub != nil {
 		c.approveWorkload(ctx, m, sub[1])
+		return
+	}
+	if sub := approveChildrenRe.FindStringSubmatch(m.Text); sub != nil {
+		c.reply(ctx, c.approveChildren(ctx, sub[1], "discord message "+m.ID+", children of "+sub[1]))
+		return
+	}
+	if sub := approveNewUnderRe.FindStringSubmatch(m.Text); sub != nil {
+		hours, _ := strconv.Atoi(sub[3]) // the regexp admits digits only
+		c.reply(ctx, c.preApproveEpic(ctx, sub[1], time.Duration(hours)*time.Hour, "discord message "+m.ID))
 		return
 	}
 	if sub := deferRe.FindStringSubmatch(m.Text); sub != nil {
