@@ -77,6 +77,8 @@ const usage = `usage:
                                         print per check: runs, failure rate, duration p50/p95/max and commits where it both passed and failed (D: 36h, 7d)
   sweatshop line events [--since D] [--card ID] [--station S]
                                         print the line's event log, oldest first, as JSON: offers, claims, releases, give-ups, closes, reaps, submits, merges, andon pulls and clears
+  sweatshop line sync [--repo DIR]
+                                        viceroy only: refresh the read-only clone in DIR (default .) to the line's current master and print the commit; cards are already readable with line cards
   sweatshop line logs [--since D] [--station S]
                                         print recent redacted logs of line components (viceroy only; S=serve is the station API)
   sweatshop line reports list [--prefix P] | get KEY | presign KEY [--ttl D]
@@ -177,6 +179,8 @@ func runLine(args []string, stdout io.Writer) error {
 		return lineCIStats(args[2:], stdout)
 	case args[0] == "events":
 		return lineEvents(args[1:], stdout)
+	case args[0] == "sync":
+		return lineSync(args[1:], stdout)
 	case args[0] == "logs":
 		return lineLogs(args[1:], stdout)
 	case args[0] == "reports":
@@ -1373,6 +1377,25 @@ func lineCIStats(args []string, stdout io.Writer) error {
 	}
 	_, err = io.WriteString(stdout, cistats.CheckText(sums))
 	return err
+}
+
+// lineSync implements `line sync`.
+func lineSync(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("line sync", flag.ContinueOnError)
+	repo := fs.String("repo", ".", "the viceroy's read-only clone to refresh")
+	if err := parseWithoutOperands(fs, args); err != nil {
+		return err
+	}
+	c, err := lineClient()
+	if err != nil {
+		return err
+	}
+	master, err := c.SyncMaster(context.Background(), *repo)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "master %s\n", master)
+	return nil
 }
 
 // lineEvents implements `line events`.

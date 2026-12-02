@@ -81,6 +81,10 @@ environment):
   prints a time-limited read URL for a kaizen report to give the king, D at
   most the constitution's viceroy.presign_max_ttl; you cannot write or delete
   there and hold no bucket credentials)
+- sweatshop line sync [--repo DIR] (refreshes your read-only clone, default the
+  current directory, to the line's current master and prints the commit; it
+  replaces the working tree, and needs no git credential. Cards are already
+  current: read them with line cards)
 - sweatshop line events [--since D] [--card ID] [--station S] (read-only,
   oldest first: offers, claims, releases, give-ups, closes, reaps, submits,
   merges, andon pulls and clears; use it to see why a card stalled or a

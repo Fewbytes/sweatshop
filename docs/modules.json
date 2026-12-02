@@ -1509,7 +1509,7 @@
       "purpose": "Package linelog redacts secrets from line component logs."
     },
     "line/linestore": {
-      "entry_point_count": 32,
+      "entry_point_count": 33,
       "entry_points": [
         "Event",
         "EventAcceptanceAnswer",

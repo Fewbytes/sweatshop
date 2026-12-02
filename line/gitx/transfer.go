@@ -296,3 +296,22 @@ func (r Repo) CheckoutDetached(ctx context.Context, src Repo, commit string) err
 	}
 	return wt.Checkout(&git.CheckoutOptions{Hash: h, Force: true})
 }
+
+// CheckoutForce detaches HEAD at commit, which r must already hold, and
+// replaces the working tree with its files, discarding local edits. For
+// clones nobody edits, such as the viceroy's.
+func (r Repo) CheckoutForce(ctx context.Context, commit string) error {
+	h, err := parseHash(commit)
+	if err != nil {
+		return err
+	}
+	repo, err := r.open(ctx)
+	if err != nil {
+		return err
+	}
+	wt, err := repo.Worktree()
+	if err != nil {
+		return err
+	}
+	return wt.Checkout(&git.CheckoutOptions{Hash: h, Force: true})
+}

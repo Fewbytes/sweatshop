@@ -384,6 +384,7 @@ var fixedRouteMethods = map[string]string{
 	"/v1/stats":       http.MethodGet,
 	"/metrics":        http.MethodGet,
 	"/v1/ci/stats":    http.MethodGet,
+	"/v1/sync":        http.MethodGet,
 }
 
 // route dispatches an authenticated request. A handler either writes its
@@ -417,6 +418,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, st *Station) (str
 		return s.heartbeat(w, r, st)
 	case path == "/v1/runs":
 		return s.runs(w, r)
+	case path == "/v1/sync":
+		return s.routeSync(w, r, st)
 	case path == "/v1/stats" || path == "/metrics":
 		return s.ciStats(w, r, path == "/metrics")
 	case path == "/v1/ci/stats":
