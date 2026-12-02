@@ -74,6 +74,12 @@ func (s *Server) routeKaizen(w http.ResponseWriter, r *http.Request, st *Station
 		}
 		return s.listKaizenMutation(w, r)
 	}
+	if r.URL.Path == "/v1/kaizen/ci-time" && r.Method == http.MethodGet {
+		if st.Role != kaizenRole {
+			return "", fail(http.StatusForbidden, "role %q may not read the kaizen CI-time report", st.Role)
+		}
+		return s.kaizenCITime(w, r)
+	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		return "", fail(http.StatusMethodNotAllowed, "use POST for %s", r.URL.Path)
@@ -99,6 +105,11 @@ func (s *Server) routeKaizen(w http.ResponseWriter, r *http.Request, st *Station
 			return "", fail(http.StatusForbidden, "role %q may not publish a kaizen analysis", st.Role)
 		}
 		return s.publishKaizenAnalysis(w, r)
+	case "/v1/kaizen/ci-time/cards":
+		if st.Role != kaizenRole {
+			return "", fail(http.StatusForbidden, "role %q may not file kaizen CI-time cards", st.Role)
+		}
+		return s.fileKaizenCITimeCards(w, r)
 	case "/v1/kaizen/signals":
 		if st.Role != kaizenRole {
 			return "", fail(http.StatusForbidden, "role %q may not publish kaizen signals", st.Role)

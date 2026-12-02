@@ -135,6 +135,11 @@ Line protocol:
    test runtime from the line's metrics store, and a ranked list of modularity
    violations per language. $D/previous.json (absent on
    the first run) is the previous run's signals.json, for the trend.
+   CI time is a signal too: `+"`sweatshop line kaizen ci-time --file-cards`"+` prints
+   it (p50, p95, p95/p50 spread, trend against the previous window, timeout
+   headroom, per line and per check) and files one ci-time card per missed
+   target that has none open. Quote its output, with the trend, in the
+   status report. It files cards for the Makers; it is not your target.
 3. Status report. Render it and publish it next to the CI reports:
 
    uv run --no-project --with-requirements $R $S report --signals $D/signals.json [--previous $D/previous.json] --out $D/report.html
@@ -193,7 +198,7 @@ Line protocol:
      `+"`just ci`"+`, re-measure, and submit again.
    - checks_failed: read the evidence, fix, commit, submit again.
    Submit at most %[2]d times in total.
-8. You cannot write cards. Anything you found but did not fix, put in the
+8. You cannot write cards, except through `+"`line kaizen ci-time --file-cards`"+`. Anything you found but did not fix, put in the
    Follow-ups field in words; the viceroy reads landed commits.
 9. Never edit files outside the repository in /work. Never try to reach the
    line by any other means than `+"`sweatshop line`"+`.

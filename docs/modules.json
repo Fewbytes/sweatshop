@@ -1051,6 +1051,7 @@
       "hidden_coupling_ratio": 0.4,
       "hotspot_rank": 22,
       "imported_by": [
+        "line/citime",
         "line/cmd/sweatshop",
         "line/station"
       ],
@@ -1058,8 +1059,38 @@
         "line/report"
       ],
       "lcom4": 1,
-      "measured_at_commit": "a2d51ee79afbb01027df46f0bc403aee7f542d8f",
+      "measured_at_commit": "6d4dde1ac75349ad44affe1675f821899ad0b6b8",
       "purpose": "Package cistats answers questions about CI health from the line's stored"
+    },
+    "line/citime": {
+      "entry_point_count": 19,
+      "entry_points": [
+        "Assess",
+        "Cause",
+        "CauseErratic",
+        "CauseLabel",
+        "CauseSlowMedian",
+        "CauseTimeoutHeadroom",
+        "Causes",
+        "Draft",
+        "Finding",
+        "Input",
+        "Label",
+        "LabelPrefix"
+      ],
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 72,
+      "imported_by": [
+        "line/station"
+      ],
+      "imports": [
+        "line/cistats",
+        "line/constitution",
+        "line/report"
+      ],
+      "lcom4": 1,
+      "measured_at_commit": "6d4dde1ac75349ad44affe1675f821899ad0b6b8",
+      "purpose": "Package citime judges CI speed and steadiness for kaizen: per line and per"
     },
     "line/cmd/sweatshop": {
       "entry_point_count": 0,
@@ -1098,24 +1129,25 @@
       "purpose": "Command sweatshop administers an assembly line (witness keys, the merge"
     },
     "line/constitution": {
-      "entry_point_count": 55,
+      "entry_point_count": 60,
       "entry_points": [
         "BlobGuard",
         "Budget",
         "BudgetScopeCard",
         "BudgetScopeLine",
+        "CITime",
         "Cards",
         "Channel",
         "Check",
         "Checks",
         "Constitution",
         "DefaultBlobMaxBytes",
-        "DefaultBudgetWarnPercent",
-        "DefaultCPUs"
+        "DefaultBudgetWarnPercent"
       ],
       "hidden_coupling_ratio": 0.5,
       "hotspot_rank": 4,
       "imported_by": [
+        "line/citime",
         "line/cmd/sweatshop",
         "line/guard",
         "line/guidance",
@@ -1131,7 +1163,7 @@
         "line/attest"
       ],
       "lcom4": 1,
-      "measured_at_commit": "a2d51ee79afbb01027df46f0bc403aee7f542d8f",
+      "measured_at_commit": "6d4dde1ac75349ad44affe1675f821899ad0b6b8",
       "purpose": "Package constitution loads the line's rules. v0 holds only what the witness"
     },
     "line/controller": {
@@ -1337,7 +1369,7 @@
       "entry_point_count": 0,
       "entry_points": [],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 69,
+      "hotspot_rank": 74,
       "imported_by": [],
       "imports": [
         "line/andon",
@@ -1351,7 +1383,7 @@
         "line/witness"
       ],
       "lcom4": 1,
-      "measured_at_commit": "c4df93528b2ef221b2febebe4c1fc22519401eb9",
+      "measured_at_commit": "6d4dde1ac75349ad44affe1675f821899ad0b6b8",
       "purpose": ""
     },
     "line/heijunka": {
@@ -1678,6 +1710,7 @@
       "hotspot_rank": 8,
       "imported_by": [
         "line/cistats",
+        "line/citime",
         "line/linestore",
         "line/station",
         "line/witness"
@@ -1686,7 +1719,7 @@
         "line/secret"
       ],
       "lcom4": 2,
-      "measured_at_commit": "a2d51ee79afbb01027df46f0bc403aee7f542d8f",
+      "measured_at_commit": "6d4dde1ac75349ad44affe1675f821899ad0b6b8",
       "purpose": "Package report turns a witness check run into a JUnit XML report and a"
     },
     "line/runner": {
@@ -1745,7 +1778,7 @@
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
-      "entry_point_count": 123,
+      "entry_point_count": 125,
       "entry_points": [
         "APIError",
         "AcceptanceAccepted",
@@ -1777,6 +1810,7 @@
       "imports": [
         "line/attest",
         "line/cistats",
+        "line/citime",
         "line/constitution",
         "line/deploy",
         "line/gitx",
@@ -1791,7 +1825,7 @@
         "line/witness"
       ],
       "lcom4": 2,
-      "measured_at_commit": "a2d51ee79afbb01027df46f0bc403aee7f542d8f",
+      "measured_at_commit": "6d4dde1ac75349ad44affe1675f821899ad0b6b8",
       "purpose": "Package station is the station API: the only way containerized agents reach"
     },
     "line/testhygiene": {

@@ -33,6 +33,7 @@ type Summary struct {
 	PassRate         float64           `json:"pass_rate"` // passed / (passed + failed); NaN-free: 0 when no run judged a commit
 	DurationP50MS    int64             `json:"duration_p50_ms"`
 	DurationP95MS    int64             `json:"duration_p95_ms"`
+	DurationMaxMS    int64             `json:"duration_max_ms"`
 	DailyDurations   []DayDuration     `json:"daily_durations"`
 	FailedNoTest     int               `json:"failed_without_failing_test"` // failed runs with no failing test: lint, build, or runs saved before per-test results
 	SlowestTests     []TestDuration    `json:"slowest_tests"`
@@ -111,6 +112,7 @@ func Compute(runs []report.Stats, tests []report.TestRow, since time.Time) Summa
 			continue // an infra run's duration is how long it took to break
 		}
 		durations = append(durations, r.DurationMS)
+		sum.DurationMaxMS = max(sum.DurationMaxMS, r.DurationMS)
 		day := r.StartedAt.UTC().Format("2006-01-02")
 		byDay[day] = append(byDay[day], r.DurationMS)
 	}

@@ -848,3 +848,21 @@ func TestChecksWarnAfterDefaultsToSixtyPercentOfTimeoutAndRejectsGarbage(t *test
 		}
 	}
 }
+
+func TestCITimeTargetsDefaultAndRejectNonsense(t *testing.T) {
+	_, key := publicKey(t)
+	base := valid(key)
+	var c CITime
+	if c.P50Duration() != 10*time.Minute || c.SpreadLimit() != 1.5 || c.TimeoutShareLimit() != 0.5 || c.WindowDuration() != 7*24*time.Hour {
+		t.Fatalf("defaults = %v %v %v %v", c.P50Duration(), c.SpreadLimit(), c.TimeoutShareLimit(), c.WindowDuration())
+	}
+	got, err := Parse([]byte("[ci_time]\np50_target = \"5m\"\nspread_target = 2\ntimeout_share = 0.3\nwindow = \"72h\"\n" + base))
+	if err != nil || got.CITime.P50Duration() != 5*time.Minute || got.CITime.SpreadLimit() != 2 || got.CITime.TimeoutShareLimit() != 0.3 || got.CITime.WindowDuration() != 72*time.Hour {
+		t.Fatalf("override = %+v, %v", got.CITime, err)
+	}
+	for _, bad := range []string{"p50_target = \"fast\"", "p50_target = \"-5m\"", "window = \"0s\"", "spread_target = 0.5", "timeout_share = 1.5"} {
+		if _, err := Parse([]byte("[ci_time]\n" + bad + "\n" + base)); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+}

@@ -34,6 +34,8 @@ type Constitution struct {
 	Channel   Channel   `toml:"channel"`
 	Viceroy   Viceroy   `toml:"viceroy"`
 	Cards     Cards     `toml:"cards"`
+	// Optional: absent means the default CI-time targets.
+	CITime CITime `toml:"ci_time"`
 	// Optional: absent means no token limits.
 	Budgets []Budget `toml:"budgets,omitempty"`
 	// Optional: absent means no station may request a workload.
@@ -43,6 +45,82 @@ type Constitution struct {
 	// Optional: absent means the line's own remote.git and no mirrors.
 	// Changing it is the king's call (proposals need his approval).
 	Remotes []Remote `toml:"remotes"`
+}
+
+// Defaults of the CI-time targets kaizen holds the line to.
+const (
+	DefaultCITimeWindow       = 7 * 24 * time.Hour
+	DefaultCITimeP50Target    = 10 * time.Minute
+	DefaultCITimeSpreadTarget = 1.5
+	DefaultCITimeTimeoutShare = 0.5
+)
+
+// CITime sets the CI-time targets of kaizen's ci-time signal. Every field is
+// optional; an empty one means its default.
+type CITime struct {
+	// Window is the span of the current and of the previous window the signal
+	// compares (Go duration, default DefaultCITimeWindow).
+	Window string `toml:"window,omitempty"`
+	// P50Target is the median run time a check should stay under (Go duration,
+	// default DefaultCITimeP50Target).
+	P50Target string `toml:"p50_target,omitempty"`
+	// SpreadTarget bounds p95/p50 (default DefaultCITimeSpreadTarget).
+	SpreadTarget float64 `toml:"spread_target,omitempty"`
+	// TimeoutShare bounds p95 as a share of checks.timeout (default
+	// DefaultCITimeTimeoutShare).
+	TimeoutShare float64 `toml:"timeout_share,omitempty"`
+}
+
+// WindowDuration is the comparison window with the default applied.
+func (c CITime) WindowDuration() time.Duration {
+	return durationOrDefault(c.Window, DefaultCITimeWindow)
+}
+
+// P50Duration is the median target with the default applied.
+func (c CITime) P50Duration() time.Duration {
+	return durationOrDefault(c.P50Target, DefaultCITimeP50Target)
+}
+
+// SpreadLimit is the p95/p50 target with the default applied.
+func (c CITime) SpreadLimit() float64 {
+	if c.SpreadTarget > 0 {
+		return c.SpreadTarget
+	}
+	return DefaultCITimeSpreadTarget
+}
+
+// TimeoutShareLimit is the p95-to-timeout target with the default applied.
+func (c CITime) TimeoutShareLimit() float64 {
+	if c.TimeoutShare > 0 {
+		return c.TimeoutShare
+	}
+	return DefaultCITimeTimeoutShare
+}
+
+// durationOrDefault parses a duration Parse already validated.
+func durationOrDefault(value string, def time.Duration) time.Duration {
+	if d, err := time.ParseDuration(value); err == nil && d > 0 {
+		return d
+	}
+	return def
+}
+
+func (c CITime) validate() error {
+	for name, value := range map[string]string{"window": c.Window, "p50_target": c.P50Target} {
+		if value == "" {
+			continue
+		}
+		if d, err := time.ParseDuration(value); err != nil || d <= 0 {
+			return fmt.Errorf("ci_time.%s %q: want a positive duration like 10m", name, value)
+		}
+	}
+	if c.SpreadTarget != 0 && c.SpreadTarget < 1 {
+		return fmt.Errorf("ci_time.spread_target %g: want at least 1 (p95 cannot be below p50)", c.SpreadTarget)
+	}
+	if c.TimeoutShare < 0 || c.TimeoutShare > 1 {
+		return fmt.Errorf("ci_time.timeout_share %g: want a share of the timeout between 0 and 1", c.TimeoutShare)
+	}
+	return nil
 }
 
 // DefaultCommentCap is the comments an agent may leave on its own card per run.
@@ -556,6 +634,9 @@ func (c Constitution) validate() error {
 		if d, err := time.ParseDuration(c.Checks.Timeout); err != nil || d <= 0 {
 			return fmt.Errorf("checks.timeout %q: want a positive duration like 30m", c.Checks.Timeout)
 		}
+	}
+	if err := c.CITime.validate(); err != nil {
+		return err
 	}
 	if err := c.Deploys.validate(); err != nil {
 		return err

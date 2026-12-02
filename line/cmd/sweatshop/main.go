@@ -118,6 +118,8 @@ const usage = `usage:
                                         run one measured refactoring per interval, when master has moved, in a station container
   sweatshop line kaizen context --commit SHA --out DIR
                                         kaizen run: save the CI runs (runs.json) and the previous run's signals (previous.json, if any) for the signal scripts
+  sweatshop line kaizen ci-time [--file-cards]
+                                        kaizen run: print the CI-time signal (p50, p95, spread, trend, timeout headroom per line and check) as Markdown; --file-cards files one ci-time card per missed cause that has none open
   sweatshop line kaizen publish --commit SHA --signals F --report F [--after F]
                                         kaizen run: store signals.json and report.html under reports/kaizen/<commit>/ next to the CI reports
   sweatshop line kaizen mutation --commit SHA --source kaizen|card --file mutation.json
@@ -224,6 +226,8 @@ func runLine(args []string, stdout io.Writer) error {
 		return lineKaizenPurity(args[2:], stdout)
 	case len(args) >= 2 && args[0] == "kaizen" && args[1] == "report":
 		return lineKaizenReport(os.Stdin, stdout)
+	case len(args) >= 2 && args[0] == "kaizen" && args[1] == "ci-time":
+		return lineKaizenCITime(args[2:], stdout)
 	case len(args) >= 2 && args[0] == "kaizen" && args[1] == "context":
 		return lineKaizenContext(args[2:], stdout)
 	case len(args) >= 2 && args[0] == "kaizen" && args[1] == "mutation":
@@ -868,6 +872,40 @@ func lineKaizenReport(stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintln(stdout, "published", key)
+	return nil
+}
+
+// lineKaizenCITime prints the CI-time signal as Markdown, for the run's report,
+// and with --file-cards files a card per missed cause that has none open.
+func lineKaizenCITime(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("line kaizen ci-time", flag.ContinueOnError)
+	fileCards := fs.Bool("file-cards", false, "file a ci-time card for each missed cause that has no open card")
+	if err := parseWithoutOperands(fs, args); err != nil {
+		return err
+	}
+	c, err := lineClient()
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	rep, err := c.KaizenCITime(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(stdout, rep.Markdown())
+	if !*fileCards {
+		return nil
+	}
+	filed, err := c.FileKaizenCITimeCards(ctx)
+	if err != nil {
+		return err
+	}
+	for _, f := range filed.Filed {
+		fmt.Fprintf(stdout, "filed %s for %s\n", f.ID, f.Cause)
+	}
+	for _, f := range filed.Skipped {
+		fmt.Fprintf(stdout, "open card %s already covers %s\n", f.ID, f.Cause)
+	}
 	return nil
 }
 

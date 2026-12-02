@@ -130,6 +130,7 @@ testing where available.
 | Signal calibration | descriptive | `kaizen_signals.py calibrate --cards cards.json`: per file signal, AUC and precision@k at the revision before each closed bug card's fix; see "Which signals predict bugs here" below; never gated on |
 | Stale / unverifiable comments | ↓ | review, test-execution checks |
 | Test runtime | ↓ or = | test runner |
+| CI time per line and check: p50, p95, p95/p50 spread, trend, timeout headroom | p50 under 10m, spread under 1.5, p95 under 50% of `checks.timeout` (override in `[ci_time]` of the constitution) | `sweatshop line kaizen ci-time`; a missed target files one `ci-time` card per cause, never by weakening a check |
 
 Kaizen stations compute modularity violations, clone count, pattern entropy,
 import cycles, cognitive complexity, dead symbols and test runtime with
