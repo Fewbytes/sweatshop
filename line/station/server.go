@@ -251,7 +251,7 @@ func NewFromLine(l linedir.Line) (*Server, error) {
 			Witness: &witness.Witness{
 				Key: key, Role: ls.Role, AgentID: ls.AgentID,
 				Constitution: c, ConstitutionDigest: digest,
-				Runner:   witness.NewRunner(c.Runner, witness.LogRunner{Dir: filepath.Join(ls.StateDir, "evidence")}),
+				Runner:   witness.NewRunner(c.Runner, l, witness.LogRunner{Dir: filepath.Join(ls.StateDir, "evidence")}),
 				CacheDir: filepath.Join(ls.StateDir, "cache.git"),
 				// Under the line dir, which a containerised serve shares
 				// with the host at the same path, so check containers can

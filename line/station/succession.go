@@ -53,7 +53,7 @@ type ContainerInfo struct {
 
 // LabelViceroyLine is the label that records which line launched a viceroy
 // container, so lines sharing a host never remove each other's containers.
-const LabelViceroyLine = "sweatshop.line"
+const LabelViceroyLine = linedir.LabelLine
 
 // Mount is a bind mount into the container.
 type Mount struct {
@@ -281,13 +281,10 @@ func (v *Supervisor) logf(format string, args ...any) {
 
 func (v *Supervisor) dir() string { return filepath.Join(v.Line.Dir, "viceroy") }
 
-// lineName is the line's name as its station containers and network use it.
-func (v *Supervisor) lineName() string { return filepath.Base(v.Line.Dir) }
-
 // ContainerName is the container of generation gen. It carries the line name
 // because lines share a host's container namespace.
 func (v *Supervisor) ContainerName(gen int) string {
-	return "sweatshop-" + v.lineName() + "-viceroy-" + strconv.Itoa(gen)
+	return v.Line.ContainerIdentity("viceroy", strconv.Itoa(gen)).Name
 }
 
 // legacyContainerName is what generation gen's container was called before
@@ -303,9 +300,9 @@ func (v *Supervisor) ownsLegacy(ctx context.Context, gen int) (ContainerInfo, bo
 		return info, false, err
 	}
 	if owner, labelled := info.Labels[LabelViceroyLine]; labelled {
-		return info, owner == v.lineName(), nil
+		return info, owner == v.Line.Name(), nil
 	}
-	return info, slices.Contains(info.Networks, "sweatshop-"+v.lineName()), nil
+	return info, slices.Contains(info.Networks, "sweatshop-"+v.Line.Name()), nil
 }
 
 // running reports whether generation gen's container, under its own name or
@@ -464,7 +461,7 @@ func (v *Supervisor) spec(st *Station, g Generation) (ContainerSpec, error) {
 	}
 	return ContainerSpec{
 		Image: image, Name: v.ContainerName(g.Gen), Env: env,
-		Labels: map[string]string{LabelViceroyLine: v.lineName()},
+		Labels: v.Line.ContainerIdentity("viceroy", strconv.Itoa(g.Gen)).Labels,
 		Memory: constitution.DefaultMemory, Pids: constitution.DefaultPids, CPUs: constitution.DefaultCPUs,
 		Mounts:  []Mount{{Host: v.Line.Remote, Container: "/line/remote.git", ReadOnly: true}},
 		Network: v.Line.Network,

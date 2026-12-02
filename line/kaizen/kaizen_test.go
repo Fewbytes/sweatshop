@@ -169,7 +169,7 @@ func (f *fakeEngine) Run(_ context.Context, spec maker.ContainerSpec) (int, erro
 func newRunner(t *testing.T, bare gitx.Repo, e *fakeEngine, now *time.Time) *Runner {
 	t.Helper()
 	return &Runner{
-		Line:    linedir.Line{Remote: bare.Dir, Image: "img", Port: 1},
+		Line:    linedir.Line{Dir: "/srv/lines/alpha", Remote: bare.Dir, Image: "img", Port: 1},
 		Station: linedir.Station{Name: "kaizen-1", Role: "kaizen", AgentID: "kaizen-1"},
 		Token:   "tok",
 		Engine:  e,
@@ -255,6 +255,20 @@ func TestOnceContainerGetsRunIDPromptAndKaizenMarker(t *testing.T) {
 	}
 	if env["SWEATSHOP_LINE_TOKEN"] != "tok" {
 		t.Errorf("token not passed to the container")
+	}
+}
+
+func TestOnceContainerIsNamedAndLabelledForItsLine(t *testing.T) {
+	bare, _ := seededRemote(t)
+	now := time.Date(2026, 10, 13, 1, 2, 3, 0, time.UTC)
+	e := &fakeEngine{}
+	if _, err := newRunner(t, bare, e, &now).Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := e.specs[0]
+	if got.Name != "sweatshop-alpha-kaizen-kaizen-20261013T010203Z" ||
+		got.Labels["sweatshop.line"] != "alpha" || got.Labels["sweatshop.role"] != "kaizen" {
+		t.Errorf("name %q labels %v, want line alpha, role kaizen", got.Name, got.Labels)
 	}
 }
 

@@ -125,6 +125,9 @@ func TestRunnerClaimsOnlyGembaCards(t *testing.T) {
 	if got := engine.specs[0].Env["SWEATSHOP_BEAD"]; got != "b-3" {
 		t.Fatalf("container works %q, want b-3", got)
 	}
+	if got := engine.specs[0].Labels["sweatshop.role"]; got != "gemba" {
+		t.Fatalf("container role label = %q, want gemba", got)
+	}
 }
 
 func TestRunnerIdlesWithoutGembaCards(t *testing.T) {

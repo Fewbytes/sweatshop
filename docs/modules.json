@@ -1453,20 +1453,20 @@
       "purpose": "The per-language adapter interface and the types signals travel in."
     },
     "line/linedir": {
-      "entry_point_count": 12,
+      "entry_point_count": 16,
       "entry_points": [
         "AddStation",
         "CommitConstitution",
         "ConstitutionBlob",
         "ConstitutionRef",
+        "ContainerIdentity",
         "Deploy",
         "Init",
         "InitOptions",
-        "Line",
-        "Load",
-        "Station",
-        "StationSpec",
-        "Storage"
+        "LabelFlags",
+        "LabelLine",
+        "LabelRole",
+        "Line"
       ],
       "hidden_coupling_ratio": 0.0,
       "hotspot_rank": 18,
@@ -1477,7 +1477,8 @@
         "line/kaizen",
         "line/maker",
         "line/quadlet",
-        "line/station"
+        "line/station",
+        "line/witness"
       ],
       "imports": [
         "line/attest",
@@ -1853,6 +1854,7 @@
         "line/gitx/gittest",
         "line/guard",
         "line/internal/testwait",
+        "line/linedir",
         "line/report"
       ],
       "lcom4": 1,

@@ -79,6 +79,8 @@ type ContainerSpec struct {
 	Args        []string
 	// Network is the engine network to join (--network); empty is the engine default.
 	Network string
+	// Labels are engine labels (--label) on the container.
+	Labels map[string]string
 	// Resource ceilings in engine syntax (--memory, --pids-limit, --cpus);
 	// zero values are omitted.
 	Memory, CPUs string
@@ -231,8 +233,7 @@ func (r *Runner) logf(format string, args ...any) {
 }
 
 var (
-	unsafeNameChars = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
-	fullHex         = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+	fullHex = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 )
 
 // stopped reports whether the line's andon cord is pulled.
@@ -452,10 +453,12 @@ func (r *Runner) Once(ctx context.Context) (bool, error) {
 	}
 	commentsBefore, commentsBeforeErr := r.Beads.CommentCount(ctx, b.ID)
 	tail := &tailBuffer{max: failureTailBytes}
+	id := r.Line.ContainerIdentity(r.Station.Role, b.ID)
 	spec := ContainerSpec{
 		Output:  tail,
 		Image:   r.Line.Image,
-		Name:    unsafeNameChars.ReplaceAllString("sweatshop-"+r.Station.Name+"-"+b.ID, "_"),
+		Name:    id.Name,
+		Labels:  id.Labels,
 		Env:     env,
 		Mounts:  []Mount{{Host: r.Line.Remote, Container: "/line/remote.git", ReadOnly: true}},
 		Network: r.Line.Network,
@@ -886,6 +889,7 @@ func (d DockerEngine) Run(ctx context.Context, spec ContainerSpec) (int, error) 
 	if err != nil {
 		return -1, err
 	}
+	args = append(args, linedir.LabelFlags(spec.Labels)...)
 	args = append(args, limitFlags...)
 	for _, m := range spec.Mounts {
 		if strings.Contains(m.Host, ":") || strings.Contains(m.Container, ":") || m.Host == "" || m.Container == "" {

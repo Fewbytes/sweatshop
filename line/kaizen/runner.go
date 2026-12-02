@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"regexp"
 	"time"
 
 	"github.com/Fewbytes/sweatshop/line/gitx"
@@ -28,8 +27,6 @@ const DefaultPoll = time.Minute
 // (about one a week at DefaultInterval) keeps them current without crowding
 // out simplification.
 const depmaintEvery = 5
-
-var unsafeNameChars = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
 
 // RequestAPI is the line's Kaizen request channel: Heijunka files a request
 // and Kaizen answers it.
@@ -200,9 +197,11 @@ func (r *Runner) Once(ctx context.Context) (bool, error) {
 	stopBeats := maker.BeatEveryPoll(ctx, func(ctx context.Context) {
 		r.beat(ctx, station.StateWorking, runID, now(), interval)
 	})
+	id := r.Line.ContainerIdentity(r.Station.Role, runID)
 	code, runErr := r.Engine.Run(runCtx, maker.ContainerSpec{
 		Image:   r.Line.Image,
-		Name:    unsafeNameChars.ReplaceAllString("sweatshop-"+r.Station.Name+"-"+runID, "_"),
+		Name:    id.Name,
+		Labels:  id.Labels,
 		Env:     env,
 		Mounts:  []maker.Mount{{Host: r.Line.Remote, Container: "/line/remote.git", ReadOnly: true}},
 		Network: r.Line.Network,

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Fewbytes/sweatshop/line/constitution"
 	"github.com/Fewbytes/sweatshop/line/internal/testwait"
+	"github.com/Fewbytes/sweatshop/line/linedir"
 )
 
 type recordingRunner struct {
@@ -39,12 +40,14 @@ func TestExecRunnerReportsExitCode(t *testing.T) {
 	}
 }
 
-var checkName = regexp.MustCompile(`--name '(sweatshop-check-[0-9a-f]{16})' `)
+var testLine = linedir.Line{Dir: "/srv/lines/alpha"}
+
+var checkName = regexp.MustCompile(`--name '(sweatshop-alpha-check-[0-9a-f]{16})' `)
 
 func TestContainerRunnerWrapsCommandThroughInner(t *testing.T) {
 	inner := &recordingRunner{}
 	var removed []string
-	runner := NewRunner(constitution.Runner{Kind: "container", Engine: "docker", Image: "ci:1"}, inner)
+	runner := NewRunner(constitution.Runner{Kind: "container", Engine: "docker", Image: "ci:1"}, testLine, inner)
 	cr := runner.(ContainerRunner)
 	cr.Remove = func(name string) { removed = append(removed, name) }
 	result, err := cr.Run(context.Background(), "/tmp/check out", "echo 'hi' && just ci")
@@ -55,7 +58,7 @@ func TestContainerRunnerWrapsCommandThroughInner(t *testing.T) {
 	if m == nil {
 		t.Fatalf("no unique --name in %s", inner.command)
 	}
-	want := `docker run --name '` + m[1] + `' --cap-drop=ALL --security-opt=no-new-privileges --memory '4g' --pids-limit 1024 --cpus '2' -v '/tmp/check out':/src -v sweatshop-go-mod-cache:/cache/go-mod -v sweatshop-go-build-cache:/cache/go-build -w /src -e GOMODCACHE=/cache/go-mod -e GOCACHE=/cache/go-build -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src 'ci:1' bash -c 'echo '\''hi'\'' && just ci'`
+	want := `docker run --name '` + m[1] + `' '--label' 'sweatshop.line=alpha' '--label' 'sweatshop.role=check' --cap-drop=ALL --security-opt=no-new-privileges --memory '4g' --pids-limit 1024 --cpus '2' -v '/tmp/check out':/src -v sweatshop-go-mod-cache:/cache/go-mod -v sweatshop-go-build-cache:/cache/go-build -w /src -e GOMODCACHE=/cache/go-mod -e GOCACHE=/cache/go-build -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src 'ci:1' bash -c 'echo '\''hi'\'' && just ci'`
 	if inner.command != want {
 		t.Fatalf("wrapped command:\n got %s\nwant %s", inner.command, want)
 	}
@@ -80,7 +83,7 @@ func TestContainerRunnerWrapsCommandThroughInner(t *testing.T) {
 
 func TestContainerRunnerUsesConstitutionLimits(t *testing.T) {
 	inner := &recordingRunner{}
-	runner := NewRunner(constitution.Runner{Kind: "container", Engine: "podman", Image: "ci:1", Memory: "512m", Pids: 64, CPUs: "0.5"}, inner)
+	runner := NewRunner(constitution.Runner{Kind: "container", Engine: "podman", Image: "ci:1", Memory: "512m", Pids: 64, CPUs: "0.5"}, testLine, inner)
 	cr := runner.(ContainerRunner)
 	cr.Remove = func(string) {}
 	if _, err := cr.Run(context.Background(), "/x", "true"); err != nil {
@@ -101,7 +104,7 @@ func (f *failingRunner) Run(_ context.Context, _, command string) (RunResult, er
 func TestContainerRunnerRemovesContainerWhenRunFails(t *testing.T) {
 	inner := &failingRunner{}
 	var removed []string
-	cr := ContainerRunner{Inner: inner, Engine: "docker", Image: "ci:1", Remove: func(name string) { removed = append(removed, name) }}
+	cr := ContainerRunner{Inner: inner, Line: testLine, Engine: "docker", Image: "ci:1", Remove: func(name string) { removed = append(removed, name) }}
 	if _, err := cr.Run(context.Background(), "/x", "make build"); err == nil {
 		t.Fatal("inner error swallowed")
 	}
@@ -135,7 +138,7 @@ func TestLogRunnerCancelIsAnErrorNotAResult(t *testing.T) {
 
 func TestNewRunnerLocalIsHostRunner(t *testing.T) {
 	inner := &recordingRunner{}
-	runner := NewRunner(constitution.Runner{Kind: "local"}, inner)
+	runner := NewRunner(constitution.Runner{Kind: "local"}, testLine, inner)
 	if _, err := runner.Run(context.Background(), "/x", "true"); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +169,7 @@ func TestContainerRunnerEngineFailuresAreErrors(t *testing.T) {
 		{"pass", 0, false, nil, false},
 	} {
 		inspected := false
-		cr := ContainerRunner{Inner: exitRunner{tc.code}, Engine: "docker", Image: "ci:1",
+		cr := ContainerRunner{Inner: exitRunner{tc.code}, Line: testLine, Engine: "docker", Image: "ci:1",
 			Remove:    func(string) {},
 			OOMKilled: func(string) (bool, error) { inspected = true; return tc.oom, tc.oomErr }}
 		res, err := cr.Run(context.Background(), "/x", "true")

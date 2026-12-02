@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Fewbytes/sweatshop/line/constitution"
+	"github.com/Fewbytes/sweatshop/line/linedir"
 )
 
 type RunResult struct {
@@ -72,6 +73,7 @@ func (ExecRunner) Run(ctx context.Context, dir, command string) (RunResult, erro
 // surface as ordinary non-zero exits of the check's own processes.
 type ContainerRunner struct {
 	Inner  Runner
+	Line   linedir.Line // names and labels the check containers
 	Engine string
 	Image  string
 	Limits constitution.Limits // zero fields take the constitution defaults
@@ -159,12 +161,17 @@ func (c ContainerRunner) Run(ctx context.Context, dir, command string) (RunResul
 	if _, err := rand.Read(raw); err != nil {
 		return RunResult{}, err
 	}
-	name := "sweatshop-check-" + hex.EncodeToString(raw)
+	id := c.Line.ContainerIdentity("check", hex.EncodeToString(raw))
+	name := id.Name
+	var labels strings.Builder
+	for _, f := range linedir.LabelFlags(id.Labels) {
+		labels.WriteString(" " + shellQuote(f))
+	}
 	l := constitution.Runner{Memory: c.Limits.Memory, Pids: c.Limits.Pids, CPUs: c.Limits.CPUs}.Limits()
 	// No --rm: the container must outlive the run so classify can inspect
 	// OOMKilled; c.remove force-removes it afterwards.
-	wrapped := fmt.Sprintf("%s run --name %s --cap-drop=ALL --security-opt=no-new-privileges --memory %s --pids-limit %d --cpus %s -v %s:/src -v %s:%s -v %s:%s -w /src -e GOMODCACHE=%s -e GOCACHE=%s -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src %s bash -c %s",
-		c.Engine, shellQuote(name), shellQuote(l.Memory), l.Pids, shellQuote(l.CPUs),
+	wrapped := fmt.Sprintf("%s run --name %s%s --cap-drop=ALL --security-opt=no-new-privileges --memory %s --pids-limit %d --cpus %s -v %s:/src -v %s:%s -v %s:%s -w /src -e GOMODCACHE=%s -e GOCACHE=%s -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src %s bash -c %s",
+		c.Engine, shellQuote(name), labels.String(), shellQuote(l.Memory), l.Pids, shellQuote(l.CPUs),
 		shellQuote(dir), goModCacheVolume, goModCachePath, goBuildCacheVolume, goBuildCachePath,
 		goModCachePath, goBuildCachePath, shellQuote(c.Image), shellQuote(command))
 	res, err := c.Inner.Run(ctx, dir, wrapped)
@@ -177,9 +184,9 @@ func (c ContainerRunner) Run(ctx context.Context, dir, command string) (RunResul
 	return res, err
 }
 
-func NewRunner(spec constitution.Runner, host Runner) Runner {
+func NewRunner(spec constitution.Runner, line linedir.Line, host Runner) Runner {
 	if spec.Kind == "container" {
-		return ContainerRunner{Inner: host, Engine: spec.Engine, Image: spec.Image, Limits: spec.Limits()}
+		return ContainerRunner{Inner: host, Line: line, Engine: spec.Engine, Image: spec.Image, Limits: spec.Limits()}
 	}
 	return host
 }

@@ -352,6 +352,24 @@ func TestOnceClosesLandedBead(t *testing.T) {
 	}
 }
 
+func TestOnceContainerIsNamedAndLabelledForItsLine(t *testing.T) {
+	bare, work := remote(t)
+	fb := &fakeBeads{ready: []Bead{{ID: "b-1", Priority: 1}}}
+	fe := &fakeEngine{run: func(spec ContainerSpec) (int, error) {
+		commit(t, work, "work\n\nBead: "+spec.Env["SWEATSHOP_BEAD"])
+		return 0, nil
+	}}
+	r := newRunner(t, bare, fb, fe)
+	r.Line.Dir = "/srv/lines/alpha"
+	if _, err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := fe.specs[0]
+	if got.Name != "sweatshop-alpha-maker-b-1" || got.Labels["sweatshop.line"] != "alpha" || got.Labels["sweatshop.role"] != "maker" {
+		t.Fatalf("name %q labels %v, want line alpha, role maker", got.Name, got.Labels)
+	}
+}
+
 // A refused claim must not pin the maker to that card: it takes the next one,
 // and does not retry the refused card until the backoff has passed.
 func TestOnceSkipsCardWhoseClaimIsRefused(t *testing.T) {
