@@ -638,7 +638,7 @@ func calls(t *testing.T, logFile string) []string {
 }
 
 func TestBeadsCLI(t *testing.T) {
-	logFile := fakeBin(t, "bd", `case "$1" in ready) echo '[{"id":"b-1","title":"t","description":"d","priority":2,"labels":["line"]}]';; esac
+	logFile := fakeBin(t, "bd", `case "$1" in ready) echo '[{"id":"b-1","title":"t","description":"d","priority":2,"labels":["line"],"issue_type":"task"},{"id":"e-1","title":"epic","priority":2,"labels":["line"],"issue_type":"epic"}]';; esac
 `)
 	ctx := context.Background()
 	b := BeadsCLI{Dir: t.TempDir(), Actor: "maker-1"}
@@ -646,7 +646,7 @@ func TestBeadsCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []Bead{{ID: "b-1", Title: "t", Description: "d", Priority: 2, Labels: []string{"line"}}}; !reflect.DeepEqual(got, want) {
+	if want := []Bead{{ID: "b-1", Title: "t", Description: "d", Priority: 2, Labels: []string{"line"}, Type: "task"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("Ready = %+v, want %+v", got, want)
 	}
 	if err := b.Claim(ctx, "b-1", "maker-1"); err != nil {

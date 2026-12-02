@@ -152,6 +152,7 @@ type Worker struct {
 	Needs    *NeedsTriager   // nil leaves stale needs:<role> cards alone
 	Reaper   *Reaper         // nil leaves abandoned claims alone
 	Status   StatusAPI       // read by Reaper; required when Reaper is set
+	Epics    *EpicCloser     // nil leaves finished epics open
 	Kaizen   KaizenRequester // nil never requests a Kaizen run
 	Log      *log.Logger
 }
@@ -167,6 +168,11 @@ func (w *Worker) Step(ctx context.Context) (Levels, error) {
 	if w.Reaper != nil {
 		if err := w.reap(ctx); err != nil && w.Log != nil {
 			w.Log.Printf("reap: %v", err)
+		}
+	}
+	if w.Epics != nil {
+		if err := w.Epics.Close(ctx); err != nil && w.Log != nil {
+			w.Log.Printf("epics: %v", err)
 		}
 	}
 	snap, err := w.Observer.Observe(ctx)

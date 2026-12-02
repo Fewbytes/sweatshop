@@ -1121,6 +1121,7 @@
         "line/harness",
         "line/heijunka",
         "line/linedir",
+        "line/maker",
         "line/mirror",
         "line/station",
         "line/witness"
@@ -1353,11 +1354,12 @@
       "purpose": ""
     },
     "line/heijunka": {
-      "entry_point_count": 41,
+      "entry_point_count": 44,
       "entry_points": [
         "AbandonedReason",
         "Actuator",
         "AnalyzeFlow",
+        "BeadsEpics",
         "BeadsNeeds",
         "BeadsObserver",
         "BeadsReap",
@@ -1365,8 +1367,7 @@
         "Decide",
         "DecideStaleNeed",
         "DefaultPolicy",
-        "ErrCardMoved",
-        "FlowCard"
+        "EpicCards"
       ],
       "hidden_coupling_ratio": 0.25,
       "hotspot_rank": 12,
@@ -1566,6 +1567,7 @@
         "line/kaizen"
       ],
       "imports": [
+        "line/constitution",
         "line/gitx",
         "line/gitx/gittest",
         "line/guard",

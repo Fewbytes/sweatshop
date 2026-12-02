@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Fewbytes/sweatshop/line/constitution"
 	"github.com/Fewbytes/sweatshop/line/gitx"
 	"github.com/Fewbytes/sweatshop/line/guard"
 	"github.com/Fewbytes/sweatshop/line/linedir"
@@ -31,6 +32,7 @@ type Bead struct {
 	ID, Title, Description string
 	Priority               int
 	Labels                 []string
+	Type                   string // bd issue_type, e.g. "task" or "epic"
 }
 
 type Beads interface {
@@ -668,7 +670,9 @@ func (b BeadsCLI) Ready(ctx context.Context, label string) ([]Bead, error) {
 		return nil, err
 	}
 	now := time.Now()
-	return slices.DeleteFunc(beads, func(b Bead) bool { return station.IsDeferred(b.Labels, now) }), nil
+	return slices.DeleteFunc(beads, func(b Bead) bool {
+		return b.Type == constitution.EpicType || station.IsDeferred(b.Labels, now)
+	}), nil
 }
 
 // parseBeads decodes the JSON array `bd ready --json` prints.
@@ -679,13 +683,14 @@ func parseBeads(out []byte) ([]Bead, error) {
 		Description string   `json:"description"`
 		Priority    int      `json:"priority"`
 		Labels      []string `json:"labels"`
+		Type        string   `json:"issue_type"`
 	}
 	if err := json.Unmarshal(out, &rows); err != nil {
 		return nil, fmt.Errorf("parse ready cards: %w", err)
 	}
 	beads := make([]Bead, 0, len(rows))
 	for _, r := range rows {
-		beads = append(beads, Bead{ID: r.ID, Title: r.Title, Description: r.Description, Priority: r.Priority, Labels: r.Labels})
+		beads = append(beads, Bead{ID: r.ID, Title: r.Title, Description: r.Description, Priority: r.Priority, Labels: r.Labels, Type: r.Type})
 	}
 	return beads, nil
 }

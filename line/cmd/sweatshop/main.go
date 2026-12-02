@@ -661,6 +661,7 @@ func lineHeijunka(args []string) error {
 	w := &heijunka.Worker{
 		Needs:    &heijunka.NeedsTriager{Cards: heijunka.BeadsNeeds{Dir: *beads}, Timeout: needsTimeout, Log: logger},
 		Reaper:   &heijunka.Reaper{Cards: heijunka.BeadsReap{BeadsNeeds: heijunka.BeadsNeeds{Dir: *beads}}, Events: c, Log: logger},
+		Epics:    &heijunka.EpicCloser{Cards: heijunka.BeadsEpics{BeadsNeeds: heijunka.BeadsNeeds{Dir: *beads}}, Log: logger},
 		Status:   c,
 		Observer: heijunka.BeadsObserver{API: c, Dir: *beads, Label: station.LabelLine},
 		Kaizen:   c,

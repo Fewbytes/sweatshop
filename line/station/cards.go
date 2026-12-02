@@ -117,7 +117,7 @@ func (b BeadsCards) List(ctx context.Context, f ListFilter) (json.RawMessage, er
 	if err != nil || !f.Ready {
 		return out, err
 	}
-	return dropDeferred(out, time.Now())
+	return dropUnworkable(out, time.Now())
 }
 
 // Show returns `bd show --json` with the card's comments attached: bd show

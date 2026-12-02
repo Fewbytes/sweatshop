@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Fewbytes/sweatshop/line/constitution"
 )
 
 const (
@@ -44,10 +46,13 @@ func IsDeferred(labels []string, now time.Time) bool {
 	return true
 }
 
-// dropDeferred removes the cards deferred at now from a card list.
-func dropDeferred(list json.RawMessage, now time.Time) (json.RawMessage, error) {
+// dropUnworkable removes the cards a maker must not be offered from a ready
+// list: those deferred at now, and epics, which makers never work (a finished
+// epic is closed by heijunka, not by a maker).
+func dropUnworkable(list json.RawMessage, now time.Time) (json.RawMessage, error) {
 	var rows []struct {
 		Labels []string `json:"labels"`
+		Type   string   `json:"issue_type"`
 	}
 	if err := json.Unmarshal(list, &rows); err != nil {
 		return nil, fmt.Errorf("parse ready cards: %w", err)
@@ -58,7 +63,7 @@ func dropDeferred(list json.RawMessage, now time.Time) (json.RawMessage, error) 
 	}
 	kept := []json.RawMessage{}
 	for i, r := range rows {
-		if !IsDeferred(r.Labels, now) {
+		if r.Type != constitution.EpicType && !IsDeferred(r.Labels, now) {
 			kept = append(kept, raws[i])
 		}
 	}

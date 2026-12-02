@@ -32,10 +32,11 @@ func TestDeferralLapsOnItsDateAndOtherwiseHoldsUntilApproved(t *testing.T) {
 	}
 }
 
-func TestReadyListDropsDeferredCardsAndKeepsTheRest(t *testing.T) {
+func TestReadyListDropsDeferredCardsAndEpicsAndKeepsTheRest(t *testing.T) {
 	list := json.RawMessage(`[{"id":"x-1","labels":["line"]},{"id":"x-2","labels":["line","line-deferred"]},` +
-		`{"id":"x-3","labels":["line","line-deferred","line-defer-until:2026-10-01"]}]`)
-	got, err := dropDeferred(list, deferTestNow)
+		`{"id":"x-3","labels":["line","line-deferred","line-defer-until:2026-10-01"]},` +
+		`{"id":"x-4","issue_type":"epic","labels":["line"]}]`)
+	got, err := dropUnworkable(list, deferTestNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestReadyListDropsDeferredCardsAndKeepsTheRest(t *testing.T) {
 		ids = append(ids, r.ID)
 	}
 	if strings.Join(ids, ",") != "x-1,x-3" {
-		t.Fatalf("ready after dropping deferred = %v, want x-1,x-3 (x-3's deferral lapsed)", ids)
+		t.Fatalf("ready after dropping deferred and epic = %v, want x-1,x-3 (x-3's deferral lapsed, x-4 is an epic)", ids)
 	}
 }
 
