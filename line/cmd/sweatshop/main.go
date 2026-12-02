@@ -59,7 +59,7 @@ const usage = `usage:
                                         create a line directory seeded from S's master
   sweatshop line install --name N --dir D --project P [--image I] [--cpu-quota Q] [--memory-max M] [--maker-image MI] [--mirror-creds CD] [--quadlet-dir QD] [--slice-dir SD]
                                         write the line's Quadlet units (serve, heijunka, andon, kaizen, one per maker station, mirror if --mirror-creds, network, volume), create the makers' podman secrets and resource slice; then systemctl --user daemon-reload and start sweatshop-N-serve
-  sweatshop line mirror --dir D --creds CD [--once] [--interval 1m]
+  sweatshop line mirror --dir D --creds CD [--once] [--interval 1m] [--metrics-file F]
                                         push master, tags and attestations fast-forward to the storage mirrors in D's constitution; CD holds deploy_key and known_hosts
   sweatshop line station add --dir D --name NAME --role ROLE
                                         add a station (key, token, trusted key) to the line in D; restart line serve
@@ -380,6 +380,7 @@ func lineMirror(args []string) error {
 	creds := fs.String("creds", "", "directory holding the deploy_key and known_hosts files")
 	once := fs.Bool("once", false, "publish once, then exit")
 	interval := fs.Duration("interval", time.Minute, "time between publishes")
+	metricsFile := fs.String("metrics-file", "", "write a sweatshop_mirror_diverged gauge per mirror here after each publish, for vmalert")
 	if err := parseWithoutOperands(fs, args); err != nil {
 		return err
 	}
@@ -402,6 +403,11 @@ func lineMirror(args []string) error {
 		c, _, err := station.LoadConstitution(ctx, repo, l.Constitution)
 		if err == nil {
 			err = mirror.Publish(ctx, repo, c, auth)
+			if *metricsFile != "" {
+				if merr := mirror.WriteDivergenceMetrics(*metricsFile, c, err); merr != nil {
+					err = errors.Join(err, merr)
+				}
+			}
 		}
 		if *once {
 			return err

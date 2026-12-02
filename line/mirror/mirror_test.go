@@ -137,3 +137,40 @@ func TestPublishLeavesDivergedMasterAloneAndSaysSo(t *testing.T) {
 		t.Fatalf("mirror master moved to %s, want %s", got, theirs)
 	}
 }
+
+func TestDivergedMirrorIsReportedAsAlertableMetric(t *testing.T) {
+	line, mirrorDir, c := lineWithMirror(t)
+	if err := Publish(context.Background(), line, c, nil); err != nil {
+		t.Fatal(err)
+	}
+	metrics := filepath.Join(t.TempDir(), "mirror.prom")
+	if err := WriteDivergenceMetrics(metrics, c, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, metrics); !strings.Contains(got, `sweatshop_mirror_diverged{mirror="github"} 0`) {
+		t.Fatalf("healthy metrics = %q, want gauge 0", got)
+	}
+
+	other := filepath.Join(t.TempDir(), "other")
+	git(t, filepath.Dir(other), "clone", "-q", mirrorDir, other)
+	git(t, other, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "from github")
+	git(t, other, "push", "-q", "origin", "master")
+	git(t, line.Dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "line only")
+
+	err := Publish(context.Background(), line, c, nil)
+	if err := WriteDivergenceMetrics(metrics, c, err); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, metrics); !strings.Contains(got, `sweatshop_mirror_diverged{mirror="github"} 1`) {
+		t.Fatalf("diverged metrics = %q, want gauge 1", got)
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}

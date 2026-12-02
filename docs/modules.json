@@ -1581,15 +1581,18 @@
       "purpose": "Package maker runs a Maker station: a host-side loop that takes a ready"
     },
     "line/mirror": {
-      "entry_point_count": 4,
+      "entry_point_count": 7,
       "entry_points": [
         "DeployKeyFile",
+        "DivergedMirrors",
         "KnownHostsFile",
+        "MirrorError",
         "Publish",
-        "SSHAuth"
+        "SSHAuth",
+        "WriteDivergenceMetrics"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 52,
+      "hotspot_rank": 40,
       "imported_by": [
         "line/cmd/sweatshop"
       ],
@@ -1599,7 +1602,7 @@
         "line/gitx/gittest"
       ],
       "lcom4": 1,
-      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
+      "measured_at_commit": "b6813c9986184f304be22fa2c71df15df04b4588",
       "purpose": "Package mirror publishes a line's refs to the storage mirrors its"
     },
     "line/purity": {
