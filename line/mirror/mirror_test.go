@@ -2,6 +2,7 @@ package mirror
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,5 +84,56 @@ func TestSSHAuthFailsWithoutDeployKey(t *testing.T) {
 	}
 	if _, err := SSHAuth(dir); err == nil {
 		t.Fatal("SSHAuth accepted a malformed deploy key")
+	}
+}
+
+func TestPublishPullsAMirrorThatIsAheadThenPushes(t *testing.T) {
+	line, mirrorDir, c := lineWithMirror(t)
+	if err := Publish(context.Background(), line, c, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Someone lands a commit on the mirror behind the line's back.
+	other := filepath.Join(t.TempDir(), "other")
+	git(t, filepath.Dir(other), "clone", "-q", mirrorDir, other)
+	git(t, other, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "from github")
+	git(t, other, "push", "-q", "origin", "master")
+	ahead := git(t, other, "rev-parse", "HEAD")
+
+	if err := Publish(context.Background(), line, c, nil); err != nil {
+		t.Fatalf("publish with the mirror ahead: %v", err)
+	}
+	if got := git(t, line.Dir, "rev-parse", "master"); got != ahead {
+		t.Fatalf("line master = %s, want the mirror's %s", got, ahead)
+	}
+	if got := git(t, mirrorDir, "rev-parse", "master"); got != ahead {
+		t.Fatalf("mirror master = %s, want it untouched at %s", got, ahead)
+	}
+	if refs := git(t, line.Dir, "for-each-ref", "refs/mirror-fetch"); refs != "" {
+		t.Fatalf("temporary fetch ref left behind: %s", refs)
+	}
+}
+
+func TestPublishLeavesDivergedMasterAloneAndSaysSo(t *testing.T) {
+	line, mirrorDir, c := lineWithMirror(t)
+	if err := Publish(context.Background(), line, c, nil); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "other")
+	git(t, filepath.Dir(other), "clone", "-q", mirrorDir, other)
+	git(t, other, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "from github")
+	git(t, other, "push", "-q", "origin", "master")
+	theirs := git(t, other, "rev-parse", "HEAD")
+	git(t, line.Dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "line only")
+	mine := git(t, line.Dir, "rev-parse", "master")
+
+	err := Publish(context.Background(), line, c, nil)
+	if !errors.Is(err, gitx.ErrDiverged) {
+		t.Fatalf("diverged publish error = %v, want ErrDiverged", err)
+	}
+	if got := git(t, line.Dir, "rev-parse", "master"); got != mine {
+		t.Fatalf("line master moved to %s, want %s", got, mine)
+	}
+	if got := git(t, mirrorDir, "rev-parse", "master"); got != theirs {
+		t.Fatalf("mirror master moved to %s, want %s", got, theirs)
 	}
 }

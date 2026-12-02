@@ -1213,10 +1213,12 @@
       "purpose": "Package gemba configures the maker runner as a Gemba station: it claims"
     },
     "line/gitx": {
-      "entry_point_count": 6,
+      "entry_point_count": 8,
       "entry_points": [
         "BlobHeadBytes",
         "ChangedBlob",
+        "ErrDiverged",
+        "ErrNotFastForward",
         "ErrNothingToBundle",
         "ErrRefMoved",
         "LogEntry",

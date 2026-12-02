@@ -11,9 +11,9 @@ const (
 	// RemoteAuthoritative is the line remote: the only source of truth that
 	// agents read from and land to.
 	RemoteAuthoritative = "authoritative"
-	// RemoteStorage is a write-only, fast-forward-only mirror used to publish.
-	// The line never reads a code source from it and never relies on the
-	// host's policies or features (branch protection, PRs, Actions, webhooks).
+	// RemoteStorage is a fast-forward-only mirror used to publish. The line
+	// fetches from it only to fast-forward master when the mirror is ahead,
+	// and never relies on the host's policies or features (branch protection, PRs, Actions, webhooks).
 	RemoteStorage = "storage"
 )
 
