@@ -470,15 +470,45 @@ func (v *Supervisor) spec(st *Station, g Generation) (ContainerSpec, error) {
 	}, nil
 }
 
-// launch attests, builds and starts generation g. The caller holds the
-// starting flag and the line's check slot.
-func (v *Supervisor) launch(ctx context.Context, st *Station, g Generation) error {
-	res, err := st.Witness.AttestLine(ctx, g.Commit)
+// requireAttested returns nil when commit may be built into a viceroy: the
+// guard already attested it when it merged it, or the line check passes now.
+// The image is built from the attested commit either way, so reusing the
+// guard's attestation is no weaker than a re-run. Only the re-run takes the
+// check slot, through the normal queue, and it logs its progress.
+func (v *Supervisor) requireAttested(ctx context.Context, st *Station, commit string) error {
+	attested, why, err := v.Server.guardAttested(commit)
 	if err != nil {
-		return fail(http.StatusUnprocessableEntity, "attest %s: %v", g.Commit, err)
+		return err
+	}
+	if attested {
+		v.logf("viceroy: %s carries the guard's passing attestation; the check is not re-run", commit)
+		return nil
+	}
+	v.logf("viceroy: no reusable attestation of %s (%s); queued for the check slot", commit, why)
+	queued := time.Now()
+	ctx = witness.WithRequest(ctx, witness.Request{Holder: report.HolderViceroyBootstrap, QueuedAt: queued})
+	if err := v.Server.acquireQueued(ctx, successionSlotWait); err != nil {
+		return fmt.Errorf("wait for the check slot after %s: %w", time.Since(queued).Round(time.Second), err)
+	}
+	defer v.Server.busy.Store(false)
+	started := time.Now()
+	v.logf("viceroy: running the line check on %s (queued %s)", commit, started.Sub(queued).Round(time.Second))
+	res, err := st.Witness.AttestLine(ctx, commit)
+	if err != nil {
+		return fail(http.StatusUnprocessableEntity, "attest %s after %s: %v", commit, time.Since(started).Round(time.Second), err)
 	}
 	if !res.Passed {
-		return fail(http.StatusUnprocessableEntity, "checks failed on %s", g.Commit)
+		return fail(http.StatusUnprocessableEntity, "checks failed on %s", commit)
+	}
+	v.logf("viceroy: the line check passed on %s after %s", commit, time.Since(started).Round(time.Second))
+	return nil
+}
+
+// launch attests, builds and starts generation g. The caller holds the
+// starting flag.
+func (v *Supervisor) launch(ctx context.Context, st *Station, g Generation) error {
+	if err := v.requireAttested(ctx, st, g.Commit); err != nil {
+		return err
 	}
 	spec, err := v.spec(st, g)
 	if err != nil {
@@ -744,12 +774,7 @@ func (s *Server) routeViceroy(w http.ResponseWriter, r *http.Request, st *Statio
 	if err := v.Admit(r, false); err != nil {
 		return "", err
 	}
-	ctx := witness.WithRequest(r.Context(), witness.Request{Holder: report.HolderViceroyBootstrap, QueuedAt: time.Now()})
-	if err := s.acquireQueued(ctx, successionSlotWait); err != nil {
-		return "", err
-	}
-	defer s.busy.Store(false)
-	g, err := v.Succeed(ctx, st, commit)
+	g, err := v.Succeed(r.Context(), st, commit)
 	if err != nil {
 		return "", err
 	}

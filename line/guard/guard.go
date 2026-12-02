@@ -204,6 +204,25 @@ func (g Guard) Merge(ctx context.Context, commit string, env attest.Envelope) (r
 	return Result{Status: Merged, Commit: commit, Base: base}, nil
 }
 
+// VerifyPassing reports whether env is an attestation this guard trusts for
+// commit under the current constitution, with every required check run and
+// exited 0. A skipped check does not count: whether a skip was legitimate is
+// the merge's judgement, so a docs-only commit is simply not reusable here.
+// A false result carries the reason; an error is a failure to decide.
+func (g Guard) VerifyPassing(env attest.Envelope, commit string) (bool, string, error) {
+	v, rejected, err := g.verify(env, commit, commit)
+	if err != nil {
+		return false, "", err
+	}
+	if rejected != nil {
+		return false, rejected.Detail, nil
+	}
+	if reason, detail := checkResults(g.Constitution.Checks.Required, v.statement.Predicate.Checks, false); reason != "" {
+		return false, detail, nil
+	}
+	return true, "", nil
+}
+
 var hexCommitPattern = regexp.MustCompile(`^[0-9a-f]{40}$|^[0-9a-f]{64}$`)
 
 func isValidHexCommit(commit string) bool {

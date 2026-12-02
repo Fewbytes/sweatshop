@@ -76,6 +76,9 @@ type Server struct {
 	// DeployWebhookSecret signs push webhooks to /v1/deploy/webhook; "": the webhook answers 503.
 	DeployWebhookSecret string
 	Releases            ReleaseBuilder // nil: releases are commits only
+	// GuardAttestationDir keeps the attestation of each commit the guard
+	// merged; "": none is kept, so succession always runs the check.
+	GuardAttestationDir string
 	Workloads           *WorkloadStore // nil: the workload and controller routes return 503
 	// ControllerToken is the line controller's bearer token; "": no controller.
 	ControllerToken string
@@ -218,6 +221,7 @@ func NewFromLine(l linedir.Line) (*Server, error) {
 		return nil, err
 	}
 	s.Reports = objects
+	s.GuardAttestationDir = filepath.Join(l.Dir, "guard-attestations")
 	s.Deploy = &DeployState{Path: filepath.Join(l.Dir, "deploy.json")}
 	s.Workloads = &WorkloadStore{Path: filepath.Join(l.Dir, "workloads.json")}
 	s.Epics = &EpicApprovals{Path: filepath.Join(l.Dir, "approved-epics.json")}
@@ -570,6 +574,7 @@ func (s *Server) bundle(w http.ResponseWriter, r *http.Request, st *Station, mer
 		s.recordEvent(r.Context(), st, linestore.EventSubmit, "", fmt.Sprintf("commit %s passed=%t guard=%s %s", commit, res.Attestation.Passed, res.Guard.Status, res.Guard.Reason))
 		if res.Guard.Status == guard.Merged {
 			s.recordEvent(r.Context(), st, linestore.EventMerge, "", "commit "+commit)
+			s.saveGuardAttestation(commit, res.Attestation.Envelope)
 		}
 		writeJSON(w, http.StatusOK, res)
 		return fmt.Sprintf("passed=%t guard=%s %s", res.Attestation.Passed, res.Guard.Status, res.Guard.Reason), nil

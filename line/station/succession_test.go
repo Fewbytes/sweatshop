@@ -746,3 +746,90 @@ func TestBootstrapUsesLineURLElseHostGatewayDefault(t *testing.T) {
 		t.Fatalf("SWEATSHOP_LINE_URL = %q, want %q", got, want)
 	}
 }
+
+// attestAndKeep stands in for the guard having merged commit: the witness
+// attests it and the server keeps the attestation as a merge does.
+func (r *succRig) attestAndKeep(commit string) {
+	r.t.Helper()
+	res, err := r.station("viceroy-1").Witness.AttestLine(r.ctx, commit)
+	if err != nil || !res.Passed {
+		r.t.Fatalf("attest %s: %+v %v", commit, res, err)
+	}
+	r.srv.saveGuardAttestation(commit, res.Envelope)
+}
+
+func TestBootstrapReusesGuardAttestationWithoutTheCheckSlot(t *testing.T) {
+	r := newSuccRig(t, true)
+	r.attestAndKeep(r.c1)
+	if !r.srv.acquire() {
+		t.Fatal("slot already taken")
+	}
+	defer r.srv.busy.Store(false)
+	// Re-running the check would queue behind the held slot for minutes.
+	ctx, cancel := context.WithTimeout(r.ctx, 5*time.Second)
+	defer cancel()
+	g, err := r.sup.Bootstrap(ctx, r.station("viceroy-1"), r.c1)
+	if err != nil || g.Commit != r.c1 {
+		t.Fatalf("bootstrap %+v %v", g, err)
+	}
+}
+
+func TestSucceedReusesGuardAttestationWithoutTheCheckSlot(t *testing.T) {
+	r := newSuccRig(t, true)
+	r.bootstrap()
+	c2 := r.land("a.txt", "a")
+	r.attestAndKeep(c2)
+	if !r.srv.acquire() {
+		t.Fatal("slot already taken")
+	}
+	defer r.srv.busy.Store(false)
+	ctx, cancel := context.WithTimeout(r.ctx, 5*time.Second)
+	defer cancel()
+	g, err := r.sup.Succeed(ctx, r.station("viceroy-1"), c2)
+	if err != nil || g.Gen != 2 || g.Commit != c2 {
+		t.Fatalf("succeed %+v %v", g, err)
+	}
+}
+
+func TestBootstrapIgnoresAttestationOfAnotherCommit(t *testing.T) {
+	r := newSuccRig(t, true)
+	r.attestAndKeep(r.c1)
+	c2 := r.land("a.txt", "a")
+	if err := os.Rename(r.srv.guardAttestationFile(r.c1), r.srv.guardAttestationFile(c2)); err != nil {
+		t.Fatal(err)
+	}
+	if !r.srv.acquire() {
+		t.Fatal("slot already taken")
+	}
+	defer r.srv.busy.Store(false)
+	ctx, cancel := context.WithTimeout(r.ctx, 50*time.Millisecond)
+	defer cancel()
+	_, err := r.sup.Bootstrap(ctx, r.station("viceroy-1"), c2)
+	wantErr(t, err, "check slot")
+	if len(r.eng.starts) != 0 {
+		t.Fatal("started a container on a mismatched attestation")
+	}
+}
+
+func TestFailedBootstrapCheckReleasesTheCheckSlot(t *testing.T) {
+	r := newSuccRig(t, true)
+	c2 := r.land("BROKEN", "x")
+	_, err := r.sup.Bootstrap(r.ctx, r.station("viceroy-1"), c2)
+	wantErr(t, err, "checks failed")
+	if !r.srv.acquire() {
+		t.Fatal("the failed bootstrap still holds the check slot")
+	}
+	r.srv.busy.Store(false)
+}
+
+func TestFailedSucceedReleasesTheCheckSlot(t *testing.T) {
+	r := newSuccRig(t, true)
+	r.bootstrap()
+	c2 := r.land("BROKEN", "x")
+	_, err := r.client("viceroy-1", "1").ViceroySucceed(r.ctx, c2)
+	wantErr(t, err, "checks failed")
+	if !r.srv.acquire() {
+		t.Fatal("the failed succeed still holds the check slot")
+	}
+	r.srv.busy.Store(false)
+}

@@ -238,6 +238,17 @@ func TestMergeGoodCommit(t *testing.T) {
 	}
 }
 
+func TestMergeKeepsTheGuardAttestationForSuccession(t *testing.T) {
+	r := newRig(t)
+	head := r.commit("src/a.txt", "a", "add a")
+	if _, err := r.maker.Merge(r.ctx, r.agent.Dir, "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, why, err := r.srv.guardAttested(head); err != nil || !ok {
+		t.Fatalf("guardAttested(%s) = %t %q %v, want the merged commit's attestation kept", head, ok, why, err)
+	}
+}
+
 func TestMergeOfLandedCommitAnswersMergedWithoutChecks(t *testing.T) {
 	r := newRig(t)
 	head := r.commit("src/a.txt", "a", "add a")
