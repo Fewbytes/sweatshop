@@ -175,8 +175,9 @@ socket; the work is not done until phase 4 lands.
 
 ## Open questions
 
-- Where exposed ports and names go: a proxy the controller owns, or ports from
-  a reserved range.
+- ~~Where exposed ports and names go~~: resolved in
+  [deployment-ingress.md](deployment-ingress.md); the controller owns a route
+  to a Cloudflare Tunnel and an authenticating gateway, never a host port.
 - Whether `staging` workloads need persistent volumes, and who may create
   them.
 - Whether the controller signs its status reports with a witness key, as the
