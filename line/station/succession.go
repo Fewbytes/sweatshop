@@ -400,7 +400,7 @@ func (v *Supervisor) Admit(r *http.Request, post bool) error {
 // currentMasterIfSuperseded returns master when commit is one of its ancestors:
 // the request queued for the check slot while merges moved master on, and the
 // successor should run what the line now is. Any other commit is returned
-// unchanged for checkMaster to refuse.
+// unchanged for checkMasterAndonClear to refuse.
 func (v *Supervisor) currentMasterIfSuperseded(ctx context.Context, commit string) (string, error) {
 	g := v.Server.Guard
 	master, err := g.Repo.Ref(ctx, g.Ref)
@@ -411,25 +411,6 @@ func (v *Supervisor) currentMasterIfSuperseded(ctx context.Context, commit strin
 		return commit, nil
 	}
 	return master, nil
-}
-
-func (v *Supervisor) checkMaster(ctx context.Context, commit string) error {
-	g := v.Server.Guard
-	master, err := g.Repo.Ref(ctx, g.Ref)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", g.Ref, err)
-	}
-	if master != commit {
-		return fail(http.StatusConflict, "%s is not the line's master (%s)", commit, master)
-	}
-	id, _, err := g.Stopped(ctx)
-	if err != nil {
-		return err
-	}
-	if id != "" {
-		return fail(http.StatusConflict, "the line is stopped (andon event %s)", id)
-	}
-	return nil
 }
 
 // checkout materialises commit (which is master) in a fresh directory.
@@ -567,7 +548,7 @@ func (v *Supervisor) Bootstrap(ctx context.Context, st *Station, commit string) 
 		}
 		v.logf("viceroy: replacing generation 1 (%s): its container is not running", cur.Commit)
 	}
-	if err := v.checkMaster(ctx, commit); err != nil {
+	if err := v.Server.checkMasterAndonClear(ctx, commit); err != nil {
 		return Generation{}, err
 	}
 	g := Generation{Gen: 1, Commit: commit, Station: st.Name, At: time.Now().UTC()}
@@ -605,7 +586,7 @@ func (v *Supervisor) Succeed(ctx context.Context, st *Station, commit string) (G
 	if err != nil {
 		return Generation{}, err
 	}
-	if err := v.checkMaster(ctx, commit); err != nil {
+	if err := v.Server.checkMasterAndonClear(ctx, commit); err != nil {
 		return Generation{}, err
 	}
 	g := Generation{Gen: cur.Gen + 1, Commit: commit, Predecessor: cur.Commit, Station: st.Name, At: time.Now().UTC()}

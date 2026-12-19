@@ -126,10 +126,9 @@ func (s *Server) attested(ctx context.Context, commit string) (bool, error) {
 	return s.Store.CommitPassed(ctx, commit)
 }
 
-// checkDeployable fails unless commit is the line's master, the andon is
-// clear and a witness run passed on commit. Every deploy path, whatever
-// noticed the commit, goes through it.
-func (s *Server) checkDeployable(ctx context.Context, commit string) error {
+// checkMasterAndonClear fails unless commit is the line's master and the
+// andon is clear.
+func (s *Server) checkMasterAndonClear(ctx context.Context, commit string) error {
 	g := s.Guard
 	master, err := g.Repo.Ref(ctx, g.Ref)
 	if err != nil {
@@ -138,10 +137,22 @@ func (s *Server) checkDeployable(ctx context.Context, commit string) error {
 	if master != commit {
 		return fail(http.StatusConflict, "%s is not the line's master (%s)", commit, master)
 	}
-	if id, _, err := g.Stopped(ctx); err != nil {
+	id, _, err := g.Stopped(ctx)
+	if err != nil {
 		return err
-	} else if id != "" {
+	}
+	if id != "" {
 		return fail(http.StatusConflict, "the line is stopped (andon event %s)", id)
+	}
+	return nil
+}
+
+// checkDeployable fails unless commit is the line's master, the andon is
+// clear and a witness run passed on commit. Every deploy path, whatever
+// noticed the commit, goes through it.
+func (s *Server) checkDeployable(ctx context.Context, commit string) error {
+	if err := s.checkMasterAndonClear(ctx, commit); err != nil {
+		return err
 	}
 	if ok, err := s.attested(ctx, commit); err != nil {
 		return err
