@@ -20,6 +20,11 @@ jobs:
 
       - uses: extractions/setup-just@v2
 
+      # line/kaizen tests run the signal scripts with uv; same version as station/Dockerfile.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.23"
+
       - name: lint (go vet, gofmt, go mod tidy)
         run: just lint
 
