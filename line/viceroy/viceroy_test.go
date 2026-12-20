@@ -193,6 +193,22 @@ func TestWakeOnHeartbeat(t *testing.T) {
 	}
 }
 
+func TestNoHeartbeatWhenOff(t *testing.T) {
+	line := &fakeLine{status: station.Status{Master: "m"}}
+	ag := &fakeAgent{}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	l := &Loop{Line: line, Agent: ag, Poll: time.Millisecond}
+	if err := l.Run(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Run: %v", err)
+	}
+	ag.mu.Lock()
+	defer ag.mu.Unlock()
+	if len(ag.prompts) != 1 {
+		t.Fatalf("want only the startup run with the heartbeat off, got %d runs", len(ag.prompts))
+	}
+}
+
 func TestHistoryCappedAt30(t *testing.T) {
 	line := &fakeLine{testament: markerName + ": 1040\n"}
 	for i := 1; i <= 41; i++ {

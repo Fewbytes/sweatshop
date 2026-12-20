@@ -1842,20 +1842,20 @@
       "purpose": ""
     },
     "line/viceroy": {
-      "entry_point_count": 20,
+      "entry_point_count": 19,
       "entry_points": [
         "Agent",
         "Charter",
         "ClaudeCLI",
         "Context",
-        "DefaultHeartbeat",
         "DefaultPoll",
         "DefaultRunLimit",
         "Line",
         "Loop",
         "Marker",
         "Message",
-        "Prompt"
+        "Prompt",
+        "PromptInput"
       ],
       "hidden_coupling_ratio": 0.714,
       "hotspot_rank": 10,

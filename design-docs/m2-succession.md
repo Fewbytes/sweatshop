@@ -152,7 +152,8 @@ the viceroy API are unchanged; posting stays on REST.
 `station/entrypoint.sh`). It loops:
 
 1. Wait for a wake: new inbox messages (long-poll), an andon change seen in
-   `/v1/status`, or the heartbeat (default 6 h, a status summary to the king).
+   `/v1/status`, or the heartbeat (off unless `--heartbeat` is given, a status
+   summary to the king).
 2. Build the prompt: the viceroy charter (role, authority, the untrusted-input
    rule), the testament, the last 30 channel messages, the new messages, and
    line status.

@@ -623,7 +623,7 @@ func TestViceroyRun(t *testing.T) {
 	if !strings.Contains(testament, "last-handled-message: 42") {
 		t.Fatalf("testament %q", testament)
 	}
-	for _, bad := range [][]string{{"extra"}, {"--heartbeat", "0s"}} {
+	for _, bad := range [][]string{{"extra"}, {"--heartbeat", "-1s"}} {
 		if err := viceroyRun(bad, ag); err == nil {
 			t.Fatalf("%v accepted", bad)
 		}

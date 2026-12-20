@@ -131,7 +131,7 @@ const usage = `usage:
                                         tag every Go function deterministic or non-deterministic with its taint chain, and list packages mixing logic with effects and logic packages importing adapters (markdown output pipes into kaizen report)
   sweatshop line kaizen report (Markdown on stdin)
                                         kaizen run: publish this run's analysis report to the line's object store (SWEATSHOP_BEAD names the run)
-  sweatshop viceroy run [--heartbeat 6h]
+  sweatshop viceroy run [--heartbeat 6h]   (heartbeat off unless given)
                                         the viceroy container's wake loop (reads SWEATSHOP_VICEROY_GEN, SWEATSHOP_PREDECESSOR)
 
 Client commands read SWEATSHOP_LINE_URL and SWEATSHOP_LINE_TOKEN.`
@@ -1807,11 +1807,11 @@ func lineConstitution(args []string, stdin io.Reader, stdout io.Writer) error {
 // swap the claude invocation.
 func viceroyRun(args []string, agent viceroy.Agent) error {
 	fs := flag.NewFlagSet("viceroy run", flag.ContinueOnError)
-	heartbeat := fs.Duration("heartbeat", viceroy.DefaultHeartbeat, "status summary to the king at least this often")
+	heartbeat := fs.Duration("heartbeat", 0, "status summary to the king at least this often; 0 (default) for none")
 	if err := parseWithoutOperands(fs, args); err != nil {
 		return err
 	}
-	if *heartbeat <= 0 {
+	if *heartbeat < 0 {
 		return errors.New(usage)
 	}
 	c, err := lineClient()

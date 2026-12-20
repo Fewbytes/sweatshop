@@ -1,6 +1,6 @@
 // Package viceroy is the wake loop of the viceroy container: wait for the
-// king's channel, an andon change, master moving or the heartbeat, then run one `claude -p`
-// with the charter, the testament and the channel.
+// king's channel, an andon change, master moving or the optional heartbeat, then run one
+// `claude -p` with the charter, the testament and the channel.
 package viceroy
 
 import (
@@ -18,12 +18,11 @@ import (
 )
 
 const (
-	DefaultHeartbeat = 6 * time.Hour
-	DefaultPoll      = 30 * time.Second
-	DefaultRunLimit  = time.Hour
-	historyLen       = 30
-	markerName       = "last-handled-message"
-	typingEvery      = 8 * time.Second
+	DefaultPoll     = 30 * time.Second
+	DefaultRunLimit = time.Hour
+	historyLen      = 30
+	markerName      = "last-handled-message"
+	typingEvery     = 8 * time.Second
 )
 
 // Message is one channel message as the station API returns it.
@@ -87,7 +86,7 @@ type Loop struct {
 	Agent       Agent
 	Gen         string
 	Predecessor string
-	Heartbeat   time.Duration // default DefaultHeartbeat
+	Heartbeat   time.Duration // status-summary wake at least this often; zero means none
 	Poll        time.Duration // inbox long-poll per round; default DefaultPoll
 	Backoff     time.Duration // pause after a failed round; default 10s
 	Log         *log.Logger
@@ -120,7 +119,6 @@ func (l *Loop) Run(ctx context.Context) error {
 	if now == nil {
 		now = time.Now
 	}
-	heartbeat := orDefault(l.Heartbeat, DefaultHeartbeat)
 	poll := orDefault(l.Poll, DefaultPoll)
 	backoff := orDefault(l.Backoff, 10*time.Second)
 
@@ -151,12 +149,19 @@ func (l *Loop) Run(ctx context.Context) error {
 		return fmt.Errorf("read status: %w", err)
 	}
 	lastEvent, lastMaster := st.Event, st.Master
-	nextBeat := now().Add(heartbeat)
+	// nextBeat stays zero when the heartbeat is off.
+	var nextBeat time.Time
+	resetBeat := func() {
+		if l.Heartbeat > 0 {
+			nextBeat = now().Add(l.Heartbeat)
+		}
+	}
+	resetBeat()
 	wake := WakeStartup
 
 	for {
 		if wake == "" {
-			// Wait for the first of: new messages, an andon change, master moving, the heartbeat.
+			// Wait for the first of: new messages, an andon change, master moving, the heartbeat (if on).
 			for wake == "" {
 				if ctx.Err() != nil {
 					return ctx.Err()
@@ -165,7 +170,10 @@ func (l *Loop) Run(ctx context.Context) error {
 					wake = WakeMessages
 					break
 				}
-				w := min(poll, max(nextBeat.Sub(now()), 0))
+				w := poll
+				if !nextBeat.IsZero() {
+					w = min(poll, max(nextBeat.Sub(now()), 0))
+				}
 				msgs, err := l.fetch(ctx, handled, w)
 				switch {
 				case ctx.Err() != nil:
@@ -187,7 +195,7 @@ func (l *Loop) Run(ctx context.Context) error {
 				} else if s.Master != lastMaster {
 					wake = WakeMaster
 				}
-				if wake == "" && !now().Before(nextBeat) {
+				if wake == "" && !nextBeat.IsZero() && !now().Before(nextBeat) {
 					wake = WakeHeartbeat
 				}
 			}
@@ -241,7 +249,7 @@ func (l *Loop) Run(ctx context.Context) error {
 			}
 		}
 		lastEvent, lastMaster = cur.Event, cur.Master
-		nextBeat = now().Add(heartbeat)
+		resetBeat()
 		wake = ""
 		if ctx.Err() != nil {
 			return ctx.Err()
