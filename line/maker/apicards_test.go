@@ -195,3 +195,7 @@ func TestAPICardsClaimedListsOnlyThisAgentsInProgressCards(t *testing.T) {
 		t.Fatalf("Claimed = %v, %v; want only mine", got, err)
 	}
 }
+
+func (m *memCards) DoltSync(context.Context) (station.DoltSyncResult, error) {
+	return station.DoltSyncResult{}, nil
+}

@@ -58,6 +58,10 @@ func (f *fakeCards) Close(_ context.Context, id, agent, reason string) error {
 	return f.rec("close " + id + " " + agent + " " + reason)
 }
 
+func (f *fakeCards) DoltSync(_ context.Context) (DoltSyncResult, error) {
+	return DoltSyncResult{Pull: "pulled 2", Push: "pushed 1"}, f.rec("dolt sync")
+}
+
 func cardsRig(t *testing.T, cards Cards) (*Server, *httptest.Server, Client, Client) {
 	t.Helper()
 	srv := &Server{

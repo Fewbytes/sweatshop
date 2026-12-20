@@ -82,6 +82,8 @@ const usage = `usage:
                                         print the line's event log, oldest first, as JSON: offers, claims, releases, give-ups, closes, reaps, submits, merges, andon pulls and clears
   sweatshop line sync [--repo DIR]
                                         viceroy only: refresh the read-only clone in DIR (default .) to the line's current master and print the commit; cards are already readable with line cards
+  sweatshop line dolt sync
+                                        viceroy only: pull the card database from its Dolt upstream, then push the line's writes (never forced; a conflict is reported); prints what each step said; at most once a minute
   sweatshop line logs [--since D] [--station S]
                                         print recent redacted logs of line components (viceroy only; S=serve is the station API)
   sweatshop line reports list [--prefix P] | get KEY | presign KEY [--ttl D]
@@ -190,6 +192,8 @@ func runLine(args []string, stdout io.Writer) error {
 		return lineEvents(args[1:], stdout)
 	case args[0] == "sync":
 		return lineSync(args[1:], stdout)
+	case len(args) == 2 && args[0] == "dolt" && args[1] == "sync":
+		return lineDoltSync(stdout)
 	case args[0] == "logs":
 		return lineLogs(args[1:], stdout)
 	case args[0] == "reports":
@@ -1471,6 +1475,20 @@ func lineSync(args []string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "master %s\n", master)
+	return nil
+}
+
+// lineDoltSync implements `line dolt sync`.
+func lineDoltSync(stdout io.Writer) error {
+	c, err := lineClient()
+	if err != nil {
+		return err
+	}
+	res, err := c.DoltSync(context.Background())
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "pull: %s\npush: %s\n", res.Pull, res.Push)
 	return nil
 }
 

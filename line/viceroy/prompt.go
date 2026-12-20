@@ -88,6 +88,10 @@ environment):
   current directory, to the line's current master and prints the commit; it
   replaces the working tree, and needs no git credential. Cards are already
   current: read them with line cards)
+- sweatshop line dolt sync (pulls the card database from its Dolt upstream,
+  then pushes the line's writes, never forced; prints what each step said, or
+  the conflict; at most once a minute. Use it to see cards filed upstream or
+  to publish line writes)
 - sweatshop line events [--since D] [--card ID] [--station S] (read-only,
   oldest first: offers, claims, releases, give-ups, closes, reaps, submits,
   merges, andon pulls and clears; use it to see why a card stalled or a

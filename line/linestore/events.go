@@ -26,6 +26,8 @@ const (
 	EventAndonClear EventKind = "andon-clear"
 	// EventSync records the viceroy pulling master through the station API.
 	EventSync EventKind = "sync"
+	// EventDoltSync records the viceroy triggering a Dolt pull and push of the card database.
+	EventDoltSync EventKind = "dolt-sync"
 	// EventAcceptanceRequest and EventAcceptanceAnswer are the track record of
 	// requests to change acceptance tests and Gemba's answers to them.
 	EventAcceptanceRequest EventKind = "acceptance-request"

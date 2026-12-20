@@ -95,6 +95,13 @@ type Server struct {
 
 	liveness liveness
 
+	// Clock is the time source for rate limits; nil: time.Now.
+	Clock func() time.Time
+
+	// doltSyncMu serialises Dolt syncs; doltSyncedAt is the last attempt.
+	doltSyncMu   sync.Mutex
+	doltSyncedAt time.Time
+
 	// reporter is shared by every station's witness; OpenStore points it at the database.
 	reporter *report.Reporter
 
@@ -113,6 +120,14 @@ type Server struct {
 	// commentCounts tallies comments non-viceroy agents made this run.
 	commentMu     sync.Mutex
 	commentCounts map[commentKey]int
+}
+
+// now is the current time from Clock.
+func (s *Server) now() time.Time {
+	if s.Clock != nil {
+		return s.Clock()
+	}
+	return time.Now()
 }
 
 // acquire claims the line's single check slot; release with s.busy.Store(false).
@@ -447,6 +462,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, st *Station) (str
 		return s.runs(w, r)
 	case path == "/v1/sync":
 		return s.routeSync(w, r, st)
+	case path == "/v1/dolt/sync":
+		return s.routeDoltSync(w, r, st)
 	case path == "/v1/stats" || path == "/metrics":
 		return s.ciStats(w, r, path == "/metrics")
 	case path == "/v1/ci/stats":

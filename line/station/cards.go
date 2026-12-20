@@ -79,6 +79,8 @@ type Cards interface {
 	Claim(ctx context.Context, id, agent string) error
 	Release(ctx context.Context, id, agent, note string) error
 	Close(ctx context.Context, id, agent, reason string) error
+	// DoltSync pulls the card database from its upstream, then pushes.
+	DoltSync(ctx context.Context) (DoltSyncResult, error)
 }
 
 // BeadsCards runs bd in Dir with fixed argv (no shell).
