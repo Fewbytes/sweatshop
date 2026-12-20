@@ -44,9 +44,9 @@ ARG PODMAN_REMOTE_SHA256_AMD64=23ee4f71873810a864389b78ffe0d7536296432bb96d0c2ac
 ARG PODMAN_REMOTE_SHA256_ARM64=a0e949d1df0198bd5fe4a8aa4aa57b3038dd1946acbb2088ab318ea0e89bd349
 # serve, heijunka and andon read and write cards by running bd in the line's
 # beads workspace. Keep in step with the bd on the host that works the same workspace.
-ARG BD_VERSION=1.3.1
-ARG BD_SHA256_AMD64=3219443a9734b89b93fb16ee8d65844759fa1b3cd3cf139c606b7353cfb0715c
-ARG BD_SHA256_ARM64=c3b32c71a6c0cd6358a12c28272b17e6818db991da192f87df52339c222e423a
+ARG BD_VERSION=1.4.0
+ARG BD_SHA256_AMD64=aa15ed0645ad56ccccfb152d636c88877a3b8715c5c0c4a517da72dab0b81c5d
+ARG BD_SHA256_ARM64=aeeb3adf3bec5d6d85a682d6e45db42f674d0f874e4dd17b8cc75047dd233ad0
 COPY --from=git-builder /opt/git /opt/git
 ENV PATH=/opt/git/bin:$PATH
 RUN set -eux; \
