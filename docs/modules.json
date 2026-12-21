@@ -1548,23 +1548,23 @@
       "purpose": "Package linelog redacts secrets from line component logs."
     },
     "line/linestore": {
-      "entry_point_count": 36,
+      "entry_point_count": 39,
       "entry_points": [
         "Event",
         "EventAcceptanceAnswer",
         "EventAcceptanceRequest",
         "EventAndonClear",
         "EventAndonPull",
+        "EventApprove",
         "EventClaim",
         "EventClose",
         "EventDoltSync",
         "EventFilter",
         "EventGiveUp",
-        "EventKind",
-        "EventLabel"
+        "EventKind"
       ],
-      "hidden_coupling_ratio": 0.556,
-      "hotspot_rank": 15,
+      "hidden_coupling_ratio": 0.636,
+      "hotspot_rank": 14,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/heijunka",
@@ -1574,7 +1574,7 @@
         "line/report"
       ],
       "lcom4": 1,
-      "measured_at_commit": "f9161f270450c2d0d351fa3c9696994926db1228",
+      "measured_at_commit": "ecb5765706f3a7f91813c7b54e58243b6d102eac",
       "purpose": "Package linestore is the line's master database: witness runs, per-test"
     },
     "line/maker": {
@@ -1780,7 +1780,7 @@
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
-      "entry_point_count": 126,
+      "entry_point_count": 127,
       "entry_points": [
         "APIError",
         "AcceptanceAccepted",
@@ -1827,7 +1827,7 @@
         "line/witness"
       ],
       "lcom4": 2,
-      "measured_at_commit": "f9161f270450c2d0d351fa3c9696994926db1228",
+      "measured_at_commit": "ecb5765706f3a7f91813c7b54e58243b6d102eac",
       "purpose": "Package station is the station API: the only way containerized agents reach"
     },
     "line/testhygiene": {

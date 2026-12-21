@@ -25,6 +25,7 @@ const (
 	maxCardBody = 64 << 10
 	viceroyRole = "viceroy"
 	makerRole   = "maker"
+	ownerRole   = "owner"
 	// LabelNeedsPrefix starts a label that blocks a card on a role's answer.
 	LabelNeedsPrefix = "needs:"
 	// needsKing is a valid needs target though the king is not a station role.
@@ -63,6 +64,19 @@ type NewCard struct {
 	Priority    int    `json:"priority"`
 	Parent      string `json:"parent,omitempty"`
 	Acceptance  string `json:"acceptance,omitempty"`
+	// Labels, Blocks, BlockedBy and Approve are the owner's: Blocks lists
+	// cards the new card blocks, BlockedBy cards that block it, and Approve
+	// puts the new card on the line as the owner's approval.
+	Labels    []string `json:"labels,omitempty"`
+	Blocks    []string `json:"blocks,omitempty"`
+	BlockedBy []string `json:"blocked_by,omitempty"`
+	Approve   bool     `json:"approve,omitempty"`
+}
+
+// CardUpdate is the body of POST /v1/cards/{id}/update; nil fields stay as they are.
+type CardUpdate struct {
+	Title    *string `json:"title,omitempty"`
+	Priority *int    `json:"priority,omitempty"`
 }
 
 // Cards is the line's card tracker. The production implementation runs bd on
@@ -74,6 +88,11 @@ type Cards interface {
 	Comment(ctx context.Context, id, text string) error
 	AddLabel(ctx context.Context, id, label string) error
 	RemoveLabel(ctx context.Context, id, label string) error
+	// Update sets the title and priority u names. Reopen reopens a closed card.
+	Update(ctx context.Context, id string, u CardUpdate) error
+	Reopen(ctx context.Context, id, agent, reason string) error
+	// AddDependency makes card id wait on blocker (id is blocked by blocker).
+	AddDependency(ctx context.Context, id, blocker string) error
 	// Claim, Release and Close act as the named agent: bd lets only the
 	// claim holder release a claim. Show reports the assignee.
 	Claim(ctx context.Context, id, agent string) error
@@ -177,6 +196,9 @@ func (b BeadsCards) Create(ctx context.Context, c NewCard) (json.RawMessage, err
 	if c.Acceptance != "" {
 		args = append(args, "--acceptance="+c.Acceptance)
 	}
+	if len(c.Labels) > 0 {
+		args = append(args, "--labels="+strings.Join(c.Labels, ","))
+	}
 	return b.bd(ctx, append(args, "--json")...)
 }
 
@@ -192,6 +214,28 @@ func (b BeadsCards) AddLabel(ctx context.Context, id, label string) error {
 
 func (b BeadsCards) RemoveLabel(ctx context.Context, id, label string) error {
 	_, err := b.bd(ctx, "label", "remove", id, label)
+	return err
+}
+
+func (b BeadsCards) Update(ctx context.Context, id string, u CardUpdate) error {
+	args := []string{"update", id}
+	if u.Title != nil {
+		args = append(args, "--title="+*u.Title)
+	}
+	if u.Priority != nil {
+		args = append(args, "--priority="+strconv.Itoa(*u.Priority))
+	}
+	_, err := b.bd(ctx, args...)
+	return err
+}
+
+func (b BeadsCards) Reopen(ctx context.Context, id, agent, reason string) error {
+	_, err := b.bdAs(ctx, agent, "reopen", id, "--reason", reason)
+	return err
+}
+
+func (b BeadsCards) AddDependency(ctx context.Context, id, blocker string) error {
+	_, err := b.bd(ctx, "dep", "add", id, blocker)
 	return err
 }
 
@@ -243,19 +287,24 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
 }
 
 // cardActions maps each POST /v1/cards/{id}/{action} to the roles allowed to
-// call it. Creating a card (POST /v1/cards) is viceroy-only. The viceroy may
-// close only cards a constitution delegation covers. Roles other than
-// the viceroy may comment and raise needs only on the card they hold.
+// call it. Creating a card (POST /v1/cards) is for the viceroy and the owner;
+// only the owner may set labels, dependencies or approval at creation. The
+// viceroy may close only cards a constitution delegation covers. The owner
+// acts on any card; roles other than the viceroy and owner may comment and
+// raise needs only on the card they hold.
 var cardActions = map[string][]string{
-	"comments": {viceroyRole, "maker", "andon", "kaizen", "gemba"},
+	"comments": {viceroyRole, ownerRole, "maker", "andon", "kaizen", "gemba"},
 	"needs":    {"maker", "andon", "kaizen", "gemba"},
 	"offer":    {viceroyRole},
 	"claim":    {makerRole},
-	"close":    {makerRole, viceroyRole},
+	"close":    {makerRole, viceroyRole, ownerRole},
 	"release":  {makerRole},
 	"give-up":  {makerRole},
 	"resolve":  {makerRole},
-	"labels":   {viceroyRole},
+	"labels":   {viceroyRole, ownerRole},
+	"update":   {ownerRole},
+	"reopen":   {ownerRole},
+	"approve":  {ownerRole},
 }
 
 // routeCards handles /v1/cards and /v1/cards/{id}[/<action in cardActions>].
@@ -282,7 +331,7 @@ func (s *Server) routeCards(w http.ResponseWriter, r *http.Request, st *Station)
 		return "", err
 	}
 	if r.Method == http.MethodPost {
-		roles := []string{viceroyRole}
+		roles := []string{viceroyRole, ownerRole}
 		if rest != "" {
 			roles = cardActions[parts[1]]
 		}
@@ -299,7 +348,7 @@ func (s *Server) routeCards(w http.ResponseWriter, r *http.Request, st *Station)
 		return s.serveCardList(w, r, cards, st)
 	}
 	if rest == "" {
-		return s.serveCardCreate(w, r, cards)
+		return s.serveCardCreate(w, r, cards, st)
 	}
 	id := parts[0]
 	if err := validID(id); err != nil {
@@ -318,11 +367,19 @@ func (s *Server) routeCards(w http.ResponseWriter, r *http.Request, st *Station)
 	case parts[1] == "comments":
 		return s.serveCardComment(w, r, cards, st, id)
 	case parts[1] == "labels":
-		return s.viceroyLabels(w, r, cards, st, id)
+		return s.changeLabels(w, r, cards, st, id)
+	case parts[1] == "update":
+		return s.ownerUpdate(w, r, cards, st, id)
+	case parts[1] == "reopen":
+		return s.ownerReopen(w, r, cards, st, id)
+	case parts[1] == "approve":
+		return s.ownerApprove(w, r, cards, st, id)
 	case parts[1] == "offer":
 		return s.offer(w, r, cards, st, id)
 	case parts[1] == "close" && st.Role == viceroyRole:
 		return s.viceroyClose(w, r, cards, st, id)
+	case parts[1] == "close" && st.Role == ownerRole:
+		return s.ownerClose(w, r, cards, st, id)
 	}
 	return s.settle(w, r, cards, st, id, parts[1])
 }
@@ -365,11 +422,16 @@ func (s *Server) serveCardList(w http.ResponseWriter, r *http.Request, cards Car
 	return "list", writeRaw(w, out)
 }
 
-// serveCardCreate handles POST /v1/cards.
-func (s *Server) serveCardCreate(w http.ResponseWriter, r *http.Request, cards Cards) (string, error) {
+// serveCardCreate handles POST /v1/cards. The owner's labels, dependencies
+// and approval are applied after the card exists.
+func (s *Server) serveCardCreate(w http.ResponseWriter, r *http.Request, cards Cards, st *Station) (string, error) {
 	var c NewCard
 	if err := decodeBody(w, r, &c); err != nil {
 		return "", err
+	}
+	ownerFields := len(c.Labels)+len(c.Blocks)+len(c.BlockedBy) > 0 || c.Approve
+	if ownerFields && st.Role != ownerRole {
+		return "", fail(http.StatusForbidden, "role %q may not set labels, dependencies or approval at creation", st.Role)
 	}
 	if err := validateNew(c); err != nil {
 		return "", err
@@ -378,12 +440,17 @@ func (s *Server) serveCardCreate(w http.ResponseWriter, r *http.Request, cards C
 	if err != nil {
 		return "", err
 	}
+	if ownerFields {
+		if err := s.finishOwnerCreate(r.Context(), cards, st, out, c); err != nil {
+			return "", err
+		}
+	}
 	return "create " + c.Type, writeRaw(w, out)
 }
 
 // serveCardComment handles POST /v1/cards/{id}/comments.
 func (s *Server) serveCardComment(w http.ResponseWriter, r *http.Request, cards Cards, st *Station, id string) (string, error) {
-	if st.Role != viceroyRole {
+	if st.Role != viceroyRole && st.Role != ownerRole {
 		if err := s.admitOwnComment(r, cards, st, id); err != nil {
 			return "", err
 		}
@@ -466,10 +533,11 @@ func auditLabelComment(st *Station, verb, label string) string {
 	return fmt.Sprintf("label %s %s by %s (%s)", label, verb, st.Name, st.Role)
 }
 
-// viceroyLabels applies a label change for the viceroy. All labels are
-// checked before any is applied; each applied change is its own event whose
-// station is the actor, and is also recorded as a comment on the card.
-func (s *Server) viceroyLabels(w http.ResponseWriter, r *http.Request, cards Cards, st *Station, id string) (string, error) {
+// changeLabels applies a label change for the viceroy, within the
+// constitution's label list, or for the owner, who may touch any label. All
+// labels are checked before any is applied; each applied change is its own
+// event whose station is the actor, and is also recorded as a comment on the card.
+func (s *Server) changeLabels(w http.ResponseWriter, r *http.Request, cards Cards, st *Station, id string) (string, error) {
 	var change LabelChange
 	if err := decodeBody(w, r, &change); err != nil {
 		return "", err
@@ -481,7 +549,7 @@ func (s *Server) viceroyLabels(w http.ResponseWriter, r *http.Request, cards Car
 		if !wordRe.MatchString(label) {
 			return "", fail(http.StatusBadRequest, "invalid label %q", label)
 		}
-		if !s.Guard.Constitution.Viceroy.MayLabel(label) {
+		if st.Role != ownerRole && !s.Guard.Constitution.Viceroy.MayLabel(label) {
 			return "", fail(http.StatusForbidden, "the constitution does not let the viceroy touch label %q", label)
 		}
 		if slices.Contains(change.Add, label) && slices.Contains(change.Remove, label) {
@@ -658,16 +726,42 @@ func writeRaw(w http.ResponseWriter, out json.RawMessage) error {
 	return err
 }
 
-func validateNew(c NewCard) error {
-	switch {
-	case strings.TrimSpace(c.Title) == "" || len(c.Title) > maxTitle || !utf8.ValidString(c.Title):
+func validateTitle(title string) error {
+	if strings.TrimSpace(title) == "" || len(title) > maxTitle || !utf8.ValidString(title) {
 		return fail(http.StatusBadRequest, "title must be 1..%d bytes", maxTitle)
+	}
+	return nil
+}
+
+func validatePriority(priority int) error {
+	if priority < 0 || priority > 4 {
+		return fail(http.StatusBadRequest, "priority %d: want 0..4", priority)
+	}
+	return nil
+}
+
+func validateNew(c NewCard) error {
+	if err := validateTitle(c.Title); err != nil {
+		return err
+	}
+	if err := validatePriority(c.Priority); err != nil {
+		return err
+	}
+	for _, label := range c.Labels {
+		if !wordRe.MatchString(label) {
+			return fail(http.StatusBadRequest, "invalid label %q", label)
+		}
+	}
+	for _, id := range slices.Concat(c.Blocks, c.BlockedBy) {
+		if err := validID(id); err != nil {
+			return err
+		}
+	}
+	switch {
 	case len(c.Description) > maxDesc || len(c.Acceptance) > maxDesc:
 		return fail(http.StatusBadRequest, "description and acceptance are capped at %d bytes", maxDesc)
 	case !slices.Contains(cardTypes, c.Type):
 		return fail(http.StatusBadRequest, "type %q: want one of %s", c.Type, strings.Join(cardTypes, ", "))
-	case c.Priority < 0 || c.Priority > 4:
-		return fail(http.StatusBadRequest, "priority %d: want 0..4", c.Priority)
 	}
 	if c.Parent != "" {
 		return validID(c.Parent)

@@ -40,6 +40,7 @@ var byRole = map[string][]string{
 	"gemba":    {Writer, Testing, Gemba},
 	"viceroy":  nil, // files cards; writes no code
 	"heijunka": nil, // levels the card flow; writes no code
+	"owner":    nil, // the king's laptop; writes cards, no code
 }
 
 // For returns role's guides as one prompt section, and false for a role the

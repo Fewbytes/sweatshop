@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,25 @@ func (f *fakeCards) AddLabel(_ context.Context, id, label string) error {
 
 func (f *fakeCards) RemoveLabel(_ context.Context, id, label string) error {
 	return f.rec("unlabel " + id + " " + label)
+}
+
+func (f *fakeCards) Update(_ context.Context, id string, u CardUpdate) error {
+	title, priority := "-", "-"
+	if u.Title != nil {
+		title = *u.Title
+	}
+	if u.Priority != nil {
+		priority = strconv.Itoa(*u.Priority)
+	}
+	return f.rec("update " + id + " " + title + " " + priority)
+}
+
+func (f *fakeCards) Reopen(_ context.Context, id, agent, reason string) error {
+	return f.rec("reopen " + id + " " + agent + " " + reason)
+}
+
+func (f *fakeCards) AddDependency(_ context.Context, id, blocker string) error {
+	return f.rec("dep " + id + " blocked-by " + blocker)
 }
 
 func (f *fakeCards) Claim(_ context.Context, id, agent string) error {

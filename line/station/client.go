@@ -327,7 +327,8 @@ func (c Client) postJSONForKey(ctx context.Context, path string, v any) (string,
 	return res.Key, nil
 }
 
-// CardCreate creates a card (viceroy only).
+// CardCreate creates a card (viceroy; the owner may also set labels,
+// dependencies and approval).
 func (c Client) CardCreate(ctx context.Context, nc NewCard) ([]byte, error) {
 	return c.postJSON(ctx, "/v1/cards", nc)
 }
@@ -353,7 +354,7 @@ func (c Client) CardClaim(ctx context.Context, id string) error {
 	return c.cardAction(ctx, id, "claim", struct{}{})
 }
 
-// CardClose closes a card the station holds (maker only).
+// CardClose closes a card the station holds (maker), or any card (owner).
 func (c Client) CardClose(ctx context.Context, id, reason string) error {
 	return c.cardAction(ctx, id, "close", map[string]string{"reason": reason})
 }
@@ -383,13 +384,29 @@ func (c Client) CardResolve(ctx context.Context, id, commit, reason string) erro
 	}{commit, reason})
 }
 
+// CardUpdate changes a card's title or priority (owner only).
+func (c Client) CardUpdate(ctx context.Context, id string, u CardUpdate) error {
+	return c.cardAction(ctx, id, "update", u)
+}
+
+// CardReopen reopens a closed card, recording reason (owner only).
+func (c Client) CardReopen(ctx context.Context, id, reason string) error {
+	return c.cardAction(ctx, id, "reopen", map[string]string{"reason": reason})
+}
+
+// CardApprove puts a card on the line, recording the owner token's station
+// as the source (owner only).
+func (c Client) CardApprove(ctx context.Context, id string) error {
+	return c.cardAction(ctx, id, "approve", struct{}{})
+}
+
 // CardOffer labels the card for the line or proposes it (viceroy only).
 func (c Client) CardOffer(ctx context.Context, id string) ([]byte, error) {
 	return c.do(ctx, http.MethodPost, "/v1/cards/"+url.PathEscape(id)+"/offer", nil, nil, nil)
 }
 
-// CardLabels adds and removes labels on a card (viceroy only; the
-// constitution bounds which labels).
+// CardLabels adds and removes labels on a card (viceroy, within the
+// constitution's label list; owner, any label).
 func (c Client) CardLabels(ctx context.Context, id string, change LabelChange) error {
 	return c.cardAction(ctx, id, "labels", change)
 }

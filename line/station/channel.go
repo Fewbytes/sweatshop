@@ -555,21 +555,7 @@ func (c *Channel) approveCard(ctx context.Context, id, via string) string {
 	if c.Cards == nil {
 		return fmt.Sprintf("cannot approve %s: cards are not configured", id)
 	}
-	if err := c.recordEpicApproval(ctx, id, via); err != nil {
-		log.Printf("channel: approve %s: %v", id, err)
-		return fmt.Sprintf("could not approve %s", id)
-	}
-	// A split child inherits its parent's LabelGaveUp, which hides it from
-	// every maker; the king's approval is the retry decision.
-	if err := c.Cards.RemoveLabel(ctx, id, LabelGaveUp); err != nil {
-		log.Printf("channel: approve %s: %v", id, err)
-		return fmt.Sprintf("could not approve %s", id)
-	}
-	if err := c.Cards.RemoveLabel(ctx, id, LabelDeferred); err != nil {
-		log.Printf("channel: approve %s: %v", id, err)
-		return fmt.Sprintf("could not approve %s", id)
-	}
-	if err := c.Cards.AddLabel(ctx, id, LabelLine); err != nil {
+	if err := putOnLine(ctx, c.Cards, c.Epics, id, via); err != nil {
 		log.Printf("channel: approve %s: %v", id, err)
 		return fmt.Sprintf("could not approve %s", id)
 	}
@@ -577,23 +563,6 @@ func (c *Channel) approveCard(ctx context.Context, id, via string) string {
 		log.Printf("channel: approve %s comment: %v", id, err)
 	}
 	return "approved " + id
-}
-
-// recordEpicApproval ledgers id when it is an epic, so its descendants inherit
-// the approval.
-func (c *Channel) recordEpicApproval(ctx context.Context, id, via string) error {
-	if c.Epics == nil {
-		return nil
-	}
-	raw, err := c.Cards.Show(ctx, id)
-	if err != nil {
-		return err
-	}
-	typ, _ := cardLineage(raw, id)
-	if typ != constitution.EpicType {
-		return nil
-	}
-	return c.Epics.Approve(id, via)
 }
 
 func (c *Channel) approveDeploy(ctx context.Context, m InboxMessage, short string) {

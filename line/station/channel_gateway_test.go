@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -438,7 +439,7 @@ func TestGatewayCardCommandFilesCardForSovereignOnly(t *testing.T) {
 
 	ch.gatewayInteraction(ctx, card(kingID, opt("title", "Add widgets")))
 	want := NewCard{Title: "Add widgets", Type: "task", Priority: 2}
-	if cards.last != want {
+	if !reflect.DeepEqual(cards.last, want) {
 		t.Fatalf("defaults: created %+v, want %+v", cards.last, want)
 	}
 	if got := strings.Join(cards.calls, "|"); got != "create Add widgets|unlabel x-2 line-gave-up|unlabel x-2 line-deferred|label x-2 line|comment x-2 approved by the king (discord interaction I9"+kingID+")" {
@@ -450,7 +451,7 @@ func TestGatewayCardCommandFilesCardForSovereignOnly(t *testing.T) {
 
 	ch.gatewayInteraction(ctx, card(kingID, opt("title", "Fix gadgets"), opt("description", "they jam"), opt("type", "bug"), opt("priority", 0)))
 	want = NewCard{Title: "Fix gadgets", Description: "they jam", Type: "bug", Priority: 0}
-	if cards.last != want {
+	if !reflect.DeepEqual(cards.last, want) {
 		t.Fatalf("explicit options: created %+v, want %+v", cards.last, want)
 	}
 

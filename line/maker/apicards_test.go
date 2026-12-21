@@ -3,6 +3,7 @@ package maker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -198,4 +199,17 @@ func TestAPICardsClaimedListsOnlyThisAgentsInProgressCards(t *testing.T) {
 
 func (m *memCards) DoltSync(context.Context) (station.DoltSyncResult, error) {
 	return station.DoltSyncResult{}, nil
+}
+
+// The maker never updates, reopens or links cards; these are the owner's.
+func (m *memCards) Update(context.Context, string, station.CardUpdate) error {
+	return errors.New("memCards: Update is not a maker action")
+}
+
+func (m *memCards) Reopen(context.Context, string, string, string) error {
+	return errors.New("memCards: Reopen is not a maker action")
+}
+
+func (m *memCards) AddDependency(context.Context, string, string) error {
+	return errors.New("memCards: AddDependency is not a maker action")
 }
