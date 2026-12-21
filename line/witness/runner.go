@@ -59,8 +59,9 @@ func (ExecRunner) Run(ctx context.Context, dir, command string) (RunResult, erro
 // failure), and a unique name so it can be force-removed whatever ended the
 // run. The check runs as the image's user.
 //
-// The Go module and build caches are named engine volumes (goModCacheVolume,
-// goBuildCacheVolume), shared by all check containers. A warm run reads them
+// The Go module and build caches, the pnpm store and the deno cache are named
+// engine volumes (goModCacheVolume, goBuildCacheVolume, pnpmStoreVolume,
+// denoCacheVolume), shared by all check containers. A warm run reads them
 // as an optimisation only; an empty volume is filled by the run.
 // See README "Go caches".
 //
@@ -96,6 +97,13 @@ const (
 	goBuildCacheVolume = "sweatshop-go-build-cache"
 	goModCachePath     = "/cache/go-mod"
 	goBuildCachePath   = "/cache/go-build"
+
+	// The TypeScript line's caches: the pnpm content-addressed store and the
+	// deno download and compile cache. Same rules as the Go caches.
+	pnpmStoreVolume = "sweatshop-pnpm-store"
+	denoCacheVolume = "sweatshop-deno-cache"
+	pnpmStorePath   = "/cache/pnpm-store"
+	denoCachePath   = "/cache/deno"
 )
 
 // removeGrace bounds the cleanup of a check container.
@@ -170,10 +178,11 @@ func (c ContainerRunner) Run(ctx context.Context, dir, command string) (RunResul
 	l := constitution.Runner{Memory: c.Limits.Memory, Pids: c.Limits.Pids, CPUs: c.Limits.CPUs}.Limits()
 	// No --rm: the container must outlive the run so classify can inspect
 	// OOMKilled; c.remove force-removes it afterwards.
-	wrapped := fmt.Sprintf("%s run --name %s%s --cap-drop=ALL --security-opt=no-new-privileges --memory %s --pids-limit %d --cpus %s -v %s:/src -v %s:%s -v %s:%s -w /src -e GOMODCACHE=%s -e GOCACHE=%s -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src %s bash -c %s",
+	wrapped := fmt.Sprintf("%s run --name %s%s --cap-drop=ALL --security-opt=no-new-privileges --memory %s --pids-limit %d --cpus %s -v %s:/src -v %s:%s -v %s:%s -v %s:%s -v %s:%s -w /src -e GOMODCACHE=%s -e GOCACHE=%s -e npm_config_store_dir=%s -e DENO_DIR=%s -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src %s bash -c %s",
 		c.Engine, shellQuote(name), labels.String(), shellQuote(l.Memory), l.Pids, shellQuote(l.CPUs),
 		shellQuote(dir), goModCacheVolume, goModCachePath, goBuildCacheVolume, goBuildCachePath,
-		goModCachePath, goBuildCachePath, shellQuote(c.Image), shellQuote(command))
+		pnpmStoreVolume, pnpmStorePath, denoCacheVolume, denoCachePath,
+		goModCachePath, goBuildCachePath, pnpmStorePath, denoCachePath, shellQuote(c.Image), shellQuote(command))
 	// Stop the container the moment the request is cancelled or times out: the
 	// engine client Inner runs is only signalled and can take stopGrace to
 	// exit, and a client that outlives its cancelled request would leave the

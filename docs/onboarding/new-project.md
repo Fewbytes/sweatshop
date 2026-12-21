@@ -77,9 +77,16 @@ per-commit viceroy build, and succession restarts the same image.
   registries; image contents are the check's whole toolchain.
 - Language caches belong in engine volumes, not the image. The line mounts
   `sweatshop-go-mod-cache` and `sweatshop-go-build-cache` at `/cache/go-mod`
-  and `/cache/go-build` (`GOMODCACHE`, `GOCACHE`). Caches for other toolchains
-  are not mounted yet; a cold cache costs time against `checks.timeout`
-  (default `30m`), so account for it or ask for a volume.
+  and `/cache/go-build` (`GOMODCACHE`, `GOCACHE`), and for TypeScript lines
+  `sweatshop-pnpm-store` at `/cache/pnpm-store` (`npm_config_store_dir`, which
+  pnpm reads) and `sweatshop-deno-cache` at `/cache/deno` (`DENO_DIR`). Caches
+  for other toolchains are not mounted yet; a cold cache costs time against
+  `checks.timeout` (default `30m`), so account for it or ask for a volume.
+- Per-test statistics (`line stats`, flake detection, kaizen signals) come from
+  the check's log: `go test -json` events or JUnit XML, whichever the check
+  prints. A TypeScript check prints JUnit with `vitest run --reporter=junit` or
+  `node --test --test-reporter=junit`; Python (`pytest --junitxml=-`), Rust
+  (`cargo nextest`) and JVM (Gradle, Maven) runners emit the same format.
 - Container ceilings come from the constitution's `[runner]` `memory` (4g),
   `pids` (1024) and `cpus` (2); size toolchain builds to fit.
 - The container runs with all capabilities dropped and `no-new-privileges`;

@@ -56,6 +56,18 @@ into Claude Code by `station/plugin/sweatshop-tools/.lsp.json` (command
 Python and TypeScript servers) for dead symbols, call depth and the
 typed-boundary ratio (`line/kaizen/signals/lsp.py`).
 
+## TypeScript lines
+
+Kaizen measures TypeScript (`.ts`, `.mts`, `.cts`) through the tree-sitter
+adapter registered in `line/kaizen/signals/measure.py` (`ADAPTERS`), so a TS
+line needs no extra wiring there. Test statistics need the check to print a
+JUnit report (`vitest run --reporter=junit`, `node --test
+--test-reporter=junit`); `report.ParseTestOutput` reads it next to
+`go test -json`. Package-manager caches are engine volumes (see
+[new-project.md](onboarding/new-project.md)). Not yet done: a station image
+with pinned node, pnpm and deno, `tsc`/biome/eslint and a TypeScript language
+server in the plugin `.lsp.json`, and a `line init` template for a TS repo.
+
 ## Search
 
 | Tool | Finds | Example |

@@ -217,9 +217,10 @@ var errCheckTimeout = errors.New("check timed out")
 // signed predicate keeps the constitution's command unchanged.
 //   - -json makes every `go test` emit the JSON events that
 //     report.ParseGoTestJSON reads; commands that do not accept it ignore it.
+//     Other runners print JUnit XML, which report.ParseJUnitXML reads.
 //   - -mod=readonly keeps a check from editing go.mod or go.sum.
 //
-// The Go caches are an optimisation only: an empty volume is a normal state,
+// The Go, pnpm and deno caches are an optimisation only: an empty volume is a normal state,
 // so GOPROXY stays at its default and the run downloads and fills the volume.
 //   - SWEATSHOP_STAGE_TIMINGS names the file where the check may write its
 //     stage timings (report.StageTimingsFile).
@@ -227,7 +228,7 @@ const checkEnv = `export GOFLAGS="${GOFLAGS:+$GOFLAGS }-json -mod=readonly" SWEA
 
 // coldCheckEnv replaces checkEnv in a cold run: fresh throwaway caches, so the
 // volumes stay untouched.
-const coldCheckEnv = checkEnv + `export GOMODCACHE="$(mktemp -d)" GOCACHE="$(mktemp -d)"; `
+const coldCheckEnv = checkEnv + `export GOMODCACHE="$(mktemp -d)" GOCACHE="$(mktemp -d)" npm_config_store_dir="$(mktemp -d)" DENO_DIR="$(mktemp -d)"; `
 
 // run executes the required checks in checkout and signs the outcome. For a
 // docsOnly commit, checks marked skip_for_docs_only are recorded as skipped
@@ -296,7 +297,7 @@ func (w *Witness) run(ctx context.Context, commit, tree, checkout string, docsOn
 		})
 		timings = append(timings, report.Check{
 			Name: check.Name, Command: check.Command, ExitCode: run.ExitCode,
-			Duration: elapsed, EvidenceID: run.EvidenceID, Tests: report.ParseGoTestJSON(run.Output),
+			Duration: elapsed, EvidenceID: run.EvidenceID, Tests: report.ParseTestOutput(run.Output),
 			StartedAt: checkStart, FinishedAt: checkEnd, Stages: readStages(checkout, check.Name, elapsed),
 		})
 		if run.ExitCode != 0 {

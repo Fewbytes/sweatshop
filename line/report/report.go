@@ -38,7 +38,7 @@ type Check struct {
 	// (see StageTimingsFile), or one stage covering the whole command.
 	Stages []Stage
 	Output string       // evidence log, included in the failure body
-	Tests  []TestResult // per-test results parsed from the check's `go test -json` output
+	Tests  []TestResult // per-test results parsed from the check's `go test -json` or JUnit XML output
 }
 
 // TestOutcome is how one test ended.
@@ -50,7 +50,7 @@ const (
 	TestSkipped TestOutcome = "skip"
 )
 
-// TestResult is one test of one package, as reported by `go test -json`.
+// TestResult is one test of one package, as reported by `go test -json` or a JUnit XML report.
 type TestResult struct {
 	Package  string
 	Name     string

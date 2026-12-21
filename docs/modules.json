@@ -1693,7 +1693,7 @@
       "purpose": "Package quadlet renders the systemd units of one line on a shared host:"
     },
     "line/report": {
-      "entry_point_count": 43,
+      "entry_point_count": 45,
       "entry_points": [
         "Check",
         "CheckRow",

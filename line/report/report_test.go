@@ -227,3 +227,43 @@ func TestStatsResultDerivesOutcomeForRowsSavedBeforeOutcomeExisted(t *testing.T)
 		t.Fatal("legacy rows must map Passed to passed and !Passed to failed")
 	}
 }
+
+const junitLog = `pnpm test noise
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="3" failures="1">
+    <testsuite name="src/a.test.ts" tests="3">
+        <testcase classname="src/a.test.ts" name="adds" time="0.25"></testcase>
+        <testcase classname="src/a.test.ts" name="subtracts &gt; borrows" time="1.5">
+            <failure message="expected 1 to be 2">stack</failure>
+        </testcase>
+        <testcase name="later" time="0"><skipped/></testcase>
+    </testsuite>
+</testsuites>
+trailing noise
+<testsuite name="b.py"><testcase classname="b" name="errs" time="0.1"><error message="boom"/></testcase></testsuite>
+`
+
+func TestParseJUnitXMLReadsVerdictsOfEveryEmbeddedDocument(t *testing.T) {
+	got := ParseTestOutput([]byte(junitLog))
+	want := []TestResult{
+		{Package: "src/a.test.ts", Name: "adds", Outcome: TestPassed, Duration: 250 * time.Millisecond},
+		{Package: "src/a.test.ts", Name: "subtracts > borrows", Outcome: TestFailed, Duration: 1500 * time.Millisecond},
+		{Package: "src/a.test.ts", Name: "later", Outcome: TestSkipped},
+		{Package: "b", Name: "errs", Outcome: TestFailed, Duration: 100 * time.Millisecond},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("result %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestParseJUnitXMLKeepsCasesBeforeATruncatedDocument(t *testing.T) {
+	got := ParseJUnitXML([]byte(`<testsuite name="s"><testcase name="a" time="1"/><testcase name="b`))
+	if len(got) != 1 || got[0].Name != "a" || got[0].Package != "s" {
+		t.Fatalf("got %+v, want only case a of suite s", got)
+	}
+}

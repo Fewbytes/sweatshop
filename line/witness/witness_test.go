@@ -531,13 +531,15 @@ func TestColdCheckEnvUsesFreshCaches(t *testing.T) {
 	t.Setenv("GOFLAGS", "")
 	t.Setenv("GOMODCACHE", "/warm/mod")
 	t.Setenv("GOCACHE", "/warm/build")
-	out, err := exec.Command("sh", "-c", coldCheckEnv+`printf '%s|%s|%s' "$GOFLAGS" "$GOMODCACHE" "$GOCACHE"`).Output()
+	t.Setenv("npm_config_store_dir", "/warm/pnpm")
+	t.Setenv("DENO_DIR", "/warm/deno")
+	out, err := exec.Command("sh", "-c", coldCheckEnv+`printf '%s|%s|%s|%s|%s' "$GOFLAGS" "$GOMODCACHE" "$GOCACHE" "$npm_config_store_dir" "$DENO_DIR"`).Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	parts := strings.Split(string(out), "|")
-	if len(parts) != 3 || parts[0] != "-json -mod=readonly" {
-		t.Fatalf("GOFLAGS|GOMODCACHE|GOCACHE = %q", out)
+	if len(parts) != 5 || parts[0] != "-json -mod=readonly" {
+		t.Fatalf("GOFLAGS|GOMODCACHE|GOCACHE|pnpm store|DENO_DIR = %q", out)
 	}
 	for _, dir := range parts[1:] {
 		if strings.HasPrefix(dir, "/warm/") || dir == "" {
