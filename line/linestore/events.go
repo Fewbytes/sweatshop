@@ -18,12 +18,15 @@ const (
 	EventGiveUp  EventKind = "give-up"
 	EventClose   EventKind = "close"
 	// EventResolve records a maker closing a card whose work is already done.
-	EventResolve    EventKind = "resolve"
-	EventReap       EventKind = "reap"
-	EventSubmit     EventKind = "submit"
-	EventMerge      EventKind = "merge"
-	EventAndonPull  EventKind = "andon-pull"
-	EventAndonClear EventKind = "andon-clear"
+	EventResolve EventKind = "resolve"
+	EventReap    EventKind = "reap"
+	EventSubmit  EventKind = "submit"
+	EventMerge   EventKind = "merge"
+	// EventSubmitStaleBase records a submission rejected as base_moved before
+	// any check ran, unlike a submit event, whose rejection came after them.
+	EventSubmitStaleBase EventKind = "submit-stale-base"
+	EventAndonPull       EventKind = "andon-pull"
+	EventAndonClear      EventKind = "andon-clear"
 	// EventSync records the viceroy pulling master through the station API.
 	EventSync EventKind = "sync"
 	// EventDoltSync records the viceroy triggering a Dolt pull and push of the card database.

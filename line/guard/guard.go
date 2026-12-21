@@ -77,6 +77,15 @@ func (g Guard) now() time.Time {
 	return time.Now()
 }
 
+// CurrentBase returns the commit the guard's ref points at now.
+func (g Guard) CurrentBase(ctx context.Context) (string, error) {
+	base, err := g.Repo.Ref(ctx, g.Ref)
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", g.Ref, err)
+	}
+	return base, nil
+}
+
 // Merge decides whether the candidate may advance g.Ref. Whatever the outcome
 // the candidate ref is deleted, and unless it merged the candidate's objects
 // are pruned, so a rejected candidate is not readable through the remote.
@@ -159,12 +168,14 @@ func (g Guard) Merge(ctx context.Context, commit string, env attest.Envelope) (r
 	if err != nil {
 		return Result{}, fmt.Errorf("read %s: %w", g.Ref, err)
 	}
-	parents, err := g.Repo.Parents(ctx, commit)
+	// A branch of several commits is one submission; it only has to build on
+	// the current base, so the update below is a fast-forward.
+	basedOnCurrent, err := g.Repo.IsAncestor(ctx, base, commit)
 	if err != nil {
 		return Result{}, err
 	}
-	if len(parents) == 0 || parents[0] != base {
-		result, _ := reject(ReasonBaseMoved, "the candidate's first parent is not the current "+g.Ref+"; rebase and retry")
+	if !basedOnCurrent {
+		result, _ := reject(ReasonBaseMoved, "the candidate is not based on the current "+g.Ref+"; rebase and retry")
 		result.Base = base
 		return result, nil
 	}

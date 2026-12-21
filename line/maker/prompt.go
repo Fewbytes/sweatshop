@@ -72,7 +72,13 @@ func RolePrompt(role, mandate string, b Bead, andonEvent string) string {
    commenting (`+"`sweatshop line cards comment <id>`"+`, text on stdin); you may
    decline, and the asker decides how to proceed. Otherwise you cannot write
    cards.
-2. Run `+"`just ci`"+` and make it pass before submitting.
+2. After coding and before running the full test suite, run
+   `+"`git fetch origin && git rebase origin/master`"+`, so a submit does not
+   fail on a master that moved while you worked. Several commits on your
+   branch are fine; they merge as one submit. Run `+"`just ci`"+` and make it
+   pass before submitting, then fetch and rebase once more just before
+   submitting. A stale base is rejected as base_moved at once, before any
+   check runs.
 3. Commit with these trailers as the last paragraph of the commit message,
    with nothing after them (no Co-Authored-By paragraph):
 

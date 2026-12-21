@@ -2,6 +2,7 @@ package witness
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -24,6 +25,10 @@ func (f *fakeMerger) Merge(ctx context.Context, commit string, env attest.Envelo
 		return guard.Result{Status: guard.Rejected, Reason: "no_candidate", Commit: commit}, nil
 	}
 	return guard.Result{Status: guard.Merged, Commit: commit}, nil
+}
+
+func (f *fakeMerger) CurrentBase(context.Context) (string, error) {
+	return "", errors.New("Merge with a source repository does not precheck the base")
 }
 
 func newRemote(t *testing.T) gitx.Repo {

@@ -110,6 +110,12 @@ func (w *Witness) seed(ctx context.Context, cache gitx.Repo) error {
 // bundlePath. The agent's repository is never read: the bundle is verified
 // against the line's own history and fetched into a nonce-named namespace.
 func (w *Witness) AttestBundle(ctx context.Context, bundlePath, commit string) (AttestResult, error) {
+	return w.attestBundle(ctx, bundlePath, commit, nil)
+}
+
+// attestBundle is AttestBundle with an optional admit hook run on the fetched
+// commit before any check; its error aborts the attestation.
+func (w *Witness) attestBundle(ctx context.Context, bundlePath, commit string, admit func(context.Context, gitx.Repo, string) error) (AttestResult, error) {
 	if err := checkFullHex(commit); err != nil {
 		return AttestResult{}, err
 	}
@@ -136,6 +142,11 @@ func (w *Witness) AttestBundle(ctx context.Context, bundlePath, commit string) (
 		}
 		if !in {
 			return "", fmt.Errorf("%s is not reachable from the bundle's ref", commit)
+		}
+		if admit != nil {
+			if err := admit(ctx, cache, commit); err != nil {
+				return "", err
+			}
 		}
 		return commit, nil
 	})

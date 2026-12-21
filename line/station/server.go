@@ -588,6 +588,11 @@ func (s *Server) bundle(w http.ResponseWriter, r *http.Request, st *Station, mer
 		if err != nil {
 			return "", fail(http.StatusUnprocessableEntity, "%v", err)
 		}
+		if res.StaleBase {
+			s.recordEvent(r.Context(), st, linestore.EventSubmitStaleBase, "", fmt.Sprintf("commit %s base %s", commit, res.Guard.Base))
+			writeJSON(w, http.StatusOK, res)
+			return "stale base " + res.Guard.Base, nil
+		}
 		s.recordEvent(r.Context(), st, linestore.EventSubmit, "", fmt.Sprintf("commit %s passed=%t guard=%s %s", commit, res.Attestation.Passed, res.Guard.Status, res.Guard.Reason))
 		if res.Guard.Status == guard.Merged {
 			s.recordEvent(r.Context(), st, linestore.EventMerge, "", "commit "+commit)

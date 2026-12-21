@@ -666,6 +666,52 @@ func TestMergeFromShallowCloneAfterRebase(t *testing.T) {
 	}
 }
 
+func TestStaleBaseSubmitIsRejectedBeforeChecksAndRebasedResubmitMerges(t *testing.T) {
+	r := newRig(t)
+	seed := r.master()
+	r.commit("src/a.txt", "a", "add a")
+	if _, err := r.maker.Merge(r.ctx, r.agent.Dir, "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	landed := r.master()
+
+	ok(t)(gittest.Git(r.ctx, r.agent.Dir, "reset", "--quiet", "--hard", seed))
+	// Two commits, and a file that would fail the witness's checks: a rejection
+	// by the checks would carry an attestation, a precheck none.
+	r.commit("BROKEN", "x", "break")
+	stale := r.commit("src/b.txt", "b", "add b")
+	res, err := r.maker.Merge(r.ctx, r.agent.Dir, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.StaleBase || res.Guard.Reason != guard.ReasonBaseMoved || res.Guard.Base != landed ||
+		!strings.Contains(res.Guard.Detail, landed) || res.Attestation.Envelope != nil || r.master() != landed {
+		t.Fatalf("result = %+v, master = %s, want an early base_moved naming %s", res, r.master(), landed)
+	}
+	events, err := r.andon.Events(r.ctx, "", "", "maker-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 || events[2].Kind != linestore.EventSubmitStaleBase || !strings.Contains(events[2].Detail, stale) {
+		t.Fatalf("events = %+v, want the submit and merge of a, then a submit-stale-base", events)
+	}
+
+	ok(t)(gittest.Git(r.ctx, r.agent.Dir, "fetch", "--quiet", "origin"))
+	ok(t)(gittest.Git(r.ctx, r.agent.Dir, "rebase", "--quiet", "origin/master"))
+	r.commit("BROKEN", "", "unbreak")
+	head, err := r.agent.Commit(r.ctx, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = r.maker.Merge(r.ctx, r.agent.Dir, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Guard.Status != guard.Merged || r.master() != head {
+		t.Fatalf("result = %+v, master = %s, want %s: a branch of several commits on the current base merges as one submit", res, r.master(), head)
+	}
+}
+
 func TestStatsAndMetricsRoutesServeStoredRunsAndTests(t *testing.T) {
 	r := newRig(t)
 	if code, _ := r.raw("GET", "/metrics", "", nil); code != http.StatusUnauthorized {
