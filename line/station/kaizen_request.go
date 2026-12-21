@@ -53,6 +53,24 @@ var kaizenRunID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // KaizenAnalysisKey is the object-store key of a run's analysis report.
 func KaizenAnalysisKey(run string) string { return "kaizen/" + run + "/analysis.md" }
 
+// kaizenPostRoute is a POST endpoint under /v1/kaizen: the one role that may
+// call it, what the 403 says that role's absence forbids ("may not <denied>"),
+// and the handler.
+type kaizenPostRoute struct {
+	role   string
+	denied string
+	serve  func(*Server, http.ResponseWriter, *http.Request) (string, error)
+}
+
+var kaizenPostRoutes = map[string]kaizenPostRoute{
+	"/v1/kaizen/mutation":      {kaizenRole, "record kaizen mutation runs", (*Server).recordKaizenMutation},
+	"/v1/kaizen/request":       {heijunkaRole, "request a kaizen run", (*Server).requestKaizen},
+	"/v1/kaizen/answer":        {kaizenRole, "answer a kaizen request", (*Server).answerKaizen},
+	"/v1/kaizen/analysis":      {kaizenRole, "publish a kaizen analysis", (*Server).publishKaizenAnalysis},
+	"/v1/kaizen/ci-time/cards": {kaizenRole, "file kaizen CI-time cards", (*Server).fileKaizenCITimeCards},
+	"/v1/kaizen/signals":       {kaizenRole, "publish kaizen signals", (*Server).publishKaizenSignals},
+}
+
 // routeKaizen serves the request/answer pair between Heijunka and Kaizen, and
 // the analysis reports and signals Kaizen publishes. The line only relays
 // requests: a request is refused while the cord is pulled or another is
@@ -84,40 +102,14 @@ func (s *Server) routeKaizen(w http.ResponseWriter, r *http.Request, st *Station
 		w.Header().Set("Allow", http.MethodPost)
 		return "", fail(http.StatusMethodNotAllowed, "use POST for %s", r.URL.Path)
 	}
-	switch r.URL.Path {
-	case "/v1/kaizen/mutation":
-		if st.Role != kaizenRole {
-			return "", fail(http.StatusForbidden, "role %q may not record kaizen mutation runs", st.Role)
-		}
-		return s.recordKaizenMutation(w, r)
-	case "/v1/kaizen/request":
-		if st.Role != heijunkaRole {
-			return "", fail(http.StatusForbidden, "role %q may not request a kaizen run", st.Role)
-		}
-		return s.requestKaizen(w, r)
-	case "/v1/kaizen/answer":
-		if st.Role != kaizenRole {
-			return "", fail(http.StatusForbidden, "role %q may not answer a kaizen request", st.Role)
-		}
-		return s.answerKaizen(w, r)
-	case "/v1/kaizen/analysis":
-		if st.Role != kaizenRole {
-			return "", fail(http.StatusForbidden, "role %q may not publish a kaizen analysis", st.Role)
-		}
-		return s.publishKaizenAnalysis(w, r)
-	case "/v1/kaizen/ci-time/cards":
-		if st.Role != kaizenRole {
-			return "", fail(http.StatusForbidden, "role %q may not file kaizen CI-time cards", st.Role)
-		}
-		return s.fileKaizenCITimeCards(w, r)
-	case "/v1/kaizen/signals":
-		if st.Role != kaizenRole {
-			return "", fail(http.StatusForbidden, "role %q may not publish kaizen signals", st.Role)
-		}
-		return s.publishKaizenSignals(w, r)
-	default:
+	route, ok := kaizenPostRoutes[r.URL.Path]
+	if !ok {
 		return "", fail(http.StatusNotFound, "no route %s", r.URL.Path)
 	}
+	if st.Role != route.role {
+		return "", fail(http.StatusForbidden, "role %q may not %s", st.Role, route.denied)
+	}
+	return route.serve(s, w, r)
 }
 
 func (s *Server) publishKaizenAnalysis(w http.ResponseWriter, r *http.Request) (string, error) {
