@@ -1548,7 +1548,7 @@
       "purpose": "Package linelog redacts secrets from line component logs."
     },
     "line/linestore": {
-      "entry_point_count": 39,
+      "entry_point_count": 41,
       "entry_points": [
         "Event",
         "EventAcceptanceAnswer",
@@ -1560,8 +1560,8 @@
         "EventClose",
         "EventDoltSync",
         "EventFilter",
-        "EventGiveUp",
-        "EventKind"
+        "EventForget",
+        "EventGiveUp"
       ],
       "hidden_coupling_ratio": 0.636,
       "hotspot_rank": 14,
@@ -1780,7 +1780,7 @@
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
-      "entry_point_count": 134,
+      "entry_point_count": 135,
       "entry_points": [
         "APIError",
         "AcceptanceAccepted",

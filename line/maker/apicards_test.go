@@ -213,3 +213,15 @@ func (m *memCards) Reopen(context.Context, string, string, string) error {
 func (m *memCards) AddDependency(context.Context, string, string) error {
 	return errors.New("memCards: AddDependency is not a maker action")
 }
+
+func (m *memCards) Remember(context.Context, string, string) error {
+	return errors.New("memCards: Remember is not a maker action")
+}
+
+func (m *memCards) Memories(context.Context, string) (json.RawMessage, error) {
+	return nil, errors.New("memCards: Memories is not a maker action")
+}
+
+func (m *memCards) Forget(context.Context, string) error {
+	return errors.New("memCards: Forget is not a maker action")
+}

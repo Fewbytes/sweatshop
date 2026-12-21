@@ -470,6 +470,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, st *Station) (str
 		return s.checkStats(w, r)
 	case path == "/v1/cards" || strings.HasPrefix(path, "/v1/cards/"):
 		return s.routeCards(w, r, st)
+	case path == "/v1/memories" || strings.HasPrefix(path, "/v1/memories/"):
+		return s.routeMemories(w, r, st)
 	case path == "/v1/constitution" || strings.HasPrefix(path, "/v1/constitution/"):
 		return s.routeConstitution(w, r, st)
 	case path == "/v1/testament":

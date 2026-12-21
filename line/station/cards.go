@@ -98,6 +98,10 @@ type Cards interface {
 	Claim(ctx context.Context, id, agent string) error
 	Release(ctx context.Context, id, agent, note string) error
 	Close(ctx context.Context, id, agent, reason string) error
+	// Remember, Memories and Forget manage bd's project memories (owner only).
+	Remember(ctx context.Context, key, insight string) error
+	Memories(ctx context.Context, search string) (json.RawMessage, error)
+	Forget(ctx context.Context, key string) error
 	// DoltSync pulls the card database from its upstream, then pushes.
 	DoltSync(ctx context.Context) (DoltSyncResult, error)
 }

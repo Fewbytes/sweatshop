@@ -24,6 +24,8 @@ type fakeCards struct {
 	err    error
 	labels []string
 	last   NewCard
+	// memories holds what Remember stored, by key.
+	memories map[string]string
 }
 
 func (f *fakeCards) rec(s string) error { f.calls = append(f.calls, s); return f.err }
@@ -62,6 +64,33 @@ func (f *fakeCards) Update(_ context.Context, id string, u CardUpdate) error {
 
 func (f *fakeCards) Reopen(_ context.Context, id, agent, reason string) error {
 	return f.rec("reopen " + id + " " + agent + " " + reason)
+}
+
+func (f *fakeCards) Remember(_ context.Context, key, insight string) error {
+	if f.memories == nil {
+		f.memories = map[string]string{}
+	}
+	f.memories[key] = insight
+	return f.rec("remember " + key)
+}
+
+func (f *fakeCards) Memories(_ context.Context, search string) (json.RawMessage, error) {
+	found := map[string]string{}
+	for k, v := range f.memories {
+		if strings.Contains(k+" "+v, search) {
+			found[k] = v
+		}
+	}
+	out, err := json.Marshal(found)
+	if err != nil {
+		return nil, err
+	}
+	return out, f.rec("memories " + search)
+}
+
+func (f *fakeCards) Forget(_ context.Context, key string) error {
+	delete(f.memories, key)
+	return f.rec("forget " + key)
 }
 
 func (f *fakeCards) AddDependency(_ context.Context, id, blocker string) error {

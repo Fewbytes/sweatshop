@@ -90,6 +90,7 @@ const usage = `usage:
                                         viceroy only, read-only: list keys in the reports bucket as JSON / print one object / print a time-limited read URL for a kaizen report (D: 15m, at most the constitution's viceroy.presign_max_ttl)
   sweatshop line evidence ID            print a check log
   sweatshop line cards list [--status S] [--label L] [--parent ID] | show ID | create --title T --type TYPE --priority N [--parent ID] [--acceptance A] (description on stdin) | comment ID (text on stdin) | offer ID | close ID (reason on stdin) | label ID [--add L]... [--remove L]...
+                                        | remember KEY (insight on stdin) | memories [SEARCH] | forget KEY (owner only: project memories)
                                         read and (viceroy only) write cards; output is JSON
   sweatshop line channel inbox [--after ID] [--wait 30s] | post [--from WHO] (text on stdin)
                                         read the king's channel / post to it (viceroy only)
@@ -1578,7 +1579,7 @@ func lineCards(args []string, stdin io.Reader, stdout io.Writer) error {
 	case "label":
 		fs.Func("add", "label to add (repeatable)", func(l string) error { labels.Add = append(labels.Add, l); return nil })
 		fs.Func("remove", "label to remove (repeatable)", func(l string) error { labels.Remove = append(labels.Remove, l); return nil })
-	case "show", "comment", "offer", "close":
+	case "show", "comment", "offer", "close", "remember", "forget", "memories":
 	default:
 		return errors.New(usage)
 	}
@@ -1594,10 +1595,10 @@ func lineCards(args []string, stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 	wantArgs := 0
-	if cmd == "show" || cmd == "comment" || cmd == "offer" || cmd == "close" {
+	if cmd == "show" || cmd == "comment" || cmd == "offer" || cmd == "close" || cmd == "remember" || cmd == "forget" {
 		wantArgs = 1
 	}
-	if fs.NArg() != wantArgs {
+	if fs.NArg() != wantArgs && !(cmd == "memories" && fs.NArg() <= 1) {
 		return errors.New(usage)
 	}
 	c, err := lineClient()
@@ -1626,6 +1627,20 @@ func lineCards(args []string, stdin io.Reader, stdout io.Writer) error {
 		out, err = c.CardComment(ctx, fs.Arg(0), strings.TrimRight(string(text), "\n"))
 	case "offer":
 		out, err = c.CardOffer(ctx, fs.Arg(0))
+	case "remember":
+		insight, rerr := io.ReadAll(io.LimitReader(stdin, 1<<20))
+		if rerr != nil {
+			return rerr
+		}
+		if err = c.MemoryRemember(ctx, fs.Arg(0), strings.TrimRight(string(insight), "\n")); err == nil {
+			out = []byte("remembered " + fs.Arg(0))
+		}
+	case "memories":
+		out, err = c.Memories(ctx, fs.Arg(0))
+	case "forget":
+		if err = c.MemoryForget(ctx, fs.Arg(0)); err == nil {
+			out = []byte("forgot " + fs.Arg(0))
+		}
 	case "label":
 		if err = c.CardLabels(ctx, labelID, labels); err == nil {
 			out = []byte("labelled " + labelID)

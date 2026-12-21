@@ -400,6 +400,28 @@ func (c Client) CardApprove(ctx context.Context, id string) error {
 	return c.cardAction(ctx, id, "approve", struct{}{})
 }
 
+// MemoryRemember stores or replaces the project memory key (owner only).
+func (c Client) MemoryRemember(ctx context.Context, key, insight string) error {
+	_, err := c.postJSON(ctx, "/v1/memories", MemoryNote{Key: key, Insight: insight})
+	return err
+}
+
+// Memories lists the project memories as JSON, narrowed to search when it is
+// not empty (owner only).
+func (c Client) Memories(ctx context.Context, search string) ([]byte, error) {
+	q := url.Values{}
+	if search != "" {
+		q.Set("search", search)
+	}
+	return c.do(ctx, http.MethodGet, "/v1/memories", q, nil, nil)
+}
+
+// MemoryForget deletes the project memory key (owner only).
+func (c Client) MemoryForget(ctx context.Context, key string) error {
+	_, err := c.postJSON(ctx, "/v1/memories/"+url.PathEscape(key)+"/forget", struct{}{})
+	return err
+}
+
 // CardOffer labels the card for the line or proposes it (viceroy only).
 func (c Client) CardOffer(ctx context.Context, id string) ([]byte, error) {
 	return c.do(ctx, http.MethodPost, "/v1/cards/"+url.PathEscape(id)+"/offer", nil, nil, nil)

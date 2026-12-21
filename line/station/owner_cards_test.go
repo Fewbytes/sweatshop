@@ -2,6 +2,8 @@ package station
 
 import (
 	"context"
+	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -146,5 +148,70 @@ func TestOwnerUpdateRejectsEmptyAndInvalid(t *testing.T) {
 		if err := owner.CardUpdate(context.Background(), "x-1", u); err == nil || !strings.Contains(err.Error(), "400") {
 			t.Errorf("%s: want 400, got %v", name, err)
 		}
+	}
+}
+
+func TestOwnerMemoriesRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeCards{}
+	_, owner, viceroy, _ := ownerRig(t, f)
+
+	for _, n := range []MemoryNote{{"build", "use just ci"}, {"deploy", "ask the king"}, {"build", "use just ci, then merge"}} {
+		if err := owner.MemoryRemember(ctx, n.Key, n.Insight); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := owner.Memories(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all map[string]string
+	if err := json.Unmarshal(out, &all); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"build": "use just ci, then merge", "deploy": "ask the king"}; !maps.Equal(all, want) {
+		t.Errorf("memories = %v, want %v (the second remember of build updates it)", all, want)
+	}
+	if out, _ = owner.Memories(ctx, "king"); !strings.Contains(string(out), "deploy") || strings.Contains(string(out), "build") {
+		t.Errorf("search king = %s, want only deploy", out)
+	}
+	if err := owner.MemoryForget(ctx, "build"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.memories["build"]; ok || len(f.memories) != 1 {
+		t.Errorf("memories after forget = %v, want only deploy", f.memories)
+	}
+	events, err := viceroy.Events(ctx, "", "", "laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, e := range events {
+		if e.Kind == linestore.EventRemember || e.Kind == linestore.EventForget {
+			kinds = append(kinds, string(e.Kind)+" "+e.Detail)
+		}
+	}
+	if want := []string{"remember build", "remember deploy", "remember build", "forget build"}; !slices.Equal(kinds, want) {
+		t.Errorf("events = %q, want %q", kinds, want)
+	}
+}
+
+func TestMemoriesAreOwnerOnlyAndValidated(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeCards{}
+	_, owner, viceroy, maker := ownerRig(t, f)
+	for name, c := range map[string]Client{"viceroy": viceroy, "maker": maker} {
+		requireForbidden(t, name+" remember", c.MemoryRemember(ctx, "k", "v"))
+		_, err := c.Memories(ctx, "")
+		requireForbidden(t, name+" list", err)
+		requireForbidden(t, name+" forget", c.MemoryForget(ctx, "k"))
+	}
+	for _, bad := range []MemoryNote{{"", "v"}, {"has space", "v"}, {"-k", ""}, {"k", " "}} {
+		if err := owner.MemoryRemember(ctx, bad.Key, bad.Insight); err == nil || !strings.Contains(err.Error(), "400") {
+			t.Errorf("remember %+v: want 400, got %v", bad, err)
+		}
+	}
+	if len(f.calls) != 0 {
+		t.Errorf("refused memory requests reached the cards: %q", f.calls)
 	}
 }

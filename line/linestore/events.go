@@ -22,8 +22,12 @@ const (
 	// EventApprove records an owner approving a card onto the line; its
 	// detail names the owner token's station as the source.
 	EventApprove EventKind = "approve"
-	EventGiveUp  EventKind = "give-up"
-	EventClose   EventKind = "close"
+	// EventRemember and EventForget record the owner changing a bd memory;
+	// the detail is its key.
+	EventRemember EventKind = "remember"
+	EventForget   EventKind = "forget"
+	EventGiveUp   EventKind = "give-up"
+	EventClose    EventKind = "close"
 	// EventResolve records a maker closing a card whose work is already done.
 	EventResolve EventKind = "resolve"
 	EventReap    EventKind = "reap"
