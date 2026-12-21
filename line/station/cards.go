@@ -359,6 +359,9 @@ func (s *Server) routeCards(w http.ResponseWriter, r *http.Request, st *Station)
 		if err != nil {
 			return "", err
 		}
+		if out, err = s.annotateApproval(ctx, cards, out); err != nil {
+			return "", err
+		}
 		return "show " + id, writeRaw(w, out)
 	}
 	switch {
@@ -418,6 +421,9 @@ func (s *Server) serveCardList(w http.ResponseWriter, r *http.Request, cards Car
 		if out, err = s.dropBudgetBlocked(r.Context(), out, st.Role); err != nil {
 			return "", err
 		}
+	}
+	if out, err = s.annotateApproval(r.Context(), cards, out); err != nil {
+		return "", err
 	}
 	return "list", writeRaw(w, out)
 }
@@ -795,7 +801,7 @@ func (s *Server) offer(w http.ResponseWriter, r *http.Request, cards Cards, st *
 	}
 	typ, ancestors := cardLineage(raw, id)
 	res := Offer{Label: LabelProposed}
-	inherited, err := s.underApprovedEpic(r.Context(), cards, ancestors)
+	approvedEpic, err := s.underApprovedEpic(r.Context(), cards, ancestors)
 	if err != nil {
 		return "", err
 	}
@@ -803,6 +809,7 @@ func (s *Server) offer(w http.ResponseWriter, r *http.Request, cards Cards, st *
 	if err != nil {
 		return "", err
 	}
+	inherited := approvedEpic != ""
 	if s.Guard.Constitution.Delegates(typ, ancestors, inherited) || (preApproved && typ != constitution.EpicType) {
 		res = Offer{Offered: true, Label: LabelLine}
 	}

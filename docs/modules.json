@@ -1780,7 +1780,7 @@
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
-      "entry_point_count": 127,
+      "entry_point_count": 134,
       "entry_points": [
         "APIError",
         "AcceptanceAccepted",
@@ -1827,7 +1827,7 @@
         "line/witness"
       ],
       "lcom4": 2,
-      "measured_at_commit": "ecb5765706f3a7f91813c7b54e58243b6d102eac",
+      "measured_at_commit": "e55f784dcc284a4194c6d9814b70b5692408a0a0",
       "purpose": "Package station is the station API: the only way containerized agents reach"
     },
     "line/testhygiene": {

@@ -155,24 +155,24 @@ func (e *EpicApprovals) Approved(id string) (bool, error) {
 	return ok, nil
 }
 
-// underApprovedEpic reports whether some ancestor is a ledgered epic that is
-// still open. A closed epic loses its approval for good, so reopening it
+// underApprovedEpic returns the first ancestor that is a ledgered epic still
+// open, or "" when there is none. A closed epic loses its approval for good, so reopening it
 // needs the king again.
-func (s *Server) underApprovedEpic(ctx context.Context, cards Cards, ancestors []string) (bool, error) {
+func (s *Server) underApprovedEpic(ctx context.Context, cards Cards, ancestors []string) (string, error) {
 	if s.Epics == nil {
-		return false, nil
+		return "", nil
 	}
 	for _, anc := range ancestors {
 		approved, err := s.Epics.Approved(anc)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		if !approved {
 			continue
 		}
 		raw, err := cards.Show(ctx, anc)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		var epic struct {
 			Type   string `json:"issue_type"`
@@ -183,13 +183,13 @@ func (s *Server) underApprovedEpic(ctx context.Context, cards Cards, ancestors [
 		}
 		if epic.Status == "closed" {
 			if err := s.Epics.Revoke(anc); err != nil {
-				return false, err
+				return "", err
 			}
 			continue
 		}
-		return true, nil
+		return anc, nil
 	}
-	return false, nil
+	return "", nil
 }
 
 // preApprovedEpic returns the channel event that pre-approved the first open
