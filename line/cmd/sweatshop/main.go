@@ -72,6 +72,10 @@ const usage = `usage:
                                         check rev and submit it to the merge guard
   sweatshop line resolve ID --commit SHA --reason TEXT
                                         maker: close the card you hold because its work is already on master in SHA (a card labelled line-resolved-noop may omit --commit); the card is labelled line-resolved-noop and the viceroy audits it
+  sweatshop cards [--line NAME] create --title T --type TYPE [--priority N] [--parent ID] [--acceptance A] [--label L]... [--blocked-by ID]... [--blocks ID]... [--approve] (description on stdin)
+  sweatshop cards [--line NAME] show ID | list|ready [--status S] [--label L] [--parent ID] | comment ID | close ID | reopen ID (text or reason on stdin)
+  sweatshop cards [--line NAME] label ID [--add L]... [--remove L]... | update ID [--title T] [--priority N] | approve ID | dep ID --on BLOCKER
+                                        owner client for the line serving this checkout's git remote (lines.toml in ~/.config/sweatshop); --line names it; ssh:// line urls open a tunnel
   sweatshop line status                 print the line's master and andon state
   sweatshop line usage --card ID (--tokens N | --claude-output FILE)
                                         report tokens this station spent on a card, counted against the constitution's token budgets; with --claude-output, read the tokens from a claude -p --output-format json result and print its text
@@ -161,6 +165,12 @@ func run(args []string, stdout io.Writer) error {
 		return viceroyRun(args[2:], viceroy.ClaudeCLI{Dir: "/work", Timeout: viceroy.DefaultRunLimit})
 	case len(args) >= 2 && args[0] == "line":
 		return runLine(args[1:], stdout)
+	case len(args) >= 2 && args[0] == "cards":
+		env, err := userCardsEnv()
+		if err != nil {
+			return err
+		}
+		return cardsCommand(args[1:], os.Stdin, stdout, env)
 	default:
 		return errors.New(usage)
 	}

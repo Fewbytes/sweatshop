@@ -422,6 +422,11 @@ func (c Client) MemoryForget(ctx context.Context, key string) error {
 	return err
 }
 
+// CardDepend makes card id wait on blocker (owner only).
+func (c Client) CardDepend(ctx context.Context, id, blocker string) error {
+	return c.cardAction(ctx, id, "dep", map[string]string{"blocker": blocker})
+}
+
 // CardOffer labels the card for the line or proposes it (viceroy only).
 func (c Client) CardOffer(ctx context.Context, id string) ([]byte, error) {
 	return c.do(ctx, http.MethodPost, "/v1/cards/"+url.PathEscape(id)+"/offer", nil, nil, nil)

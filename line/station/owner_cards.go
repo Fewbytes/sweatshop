@@ -86,6 +86,25 @@ func (s *Server) ownerApprove(w http.ResponseWriter, r *http.Request, cards Card
 	return "approve " + id, nil
 }
 
+// ownerDep handles POST /v1/cards/{id}/dep: card id waits on body.blocker.
+func (s *Server) ownerDep(w http.ResponseWriter, r *http.Request, cards Cards, st *Station, id string) (string, error) {
+	var body struct {
+		Blocker string `json:"blocker"`
+	}
+	if err := decodeBody(w, r, &body); err != nil {
+		return "", err
+	}
+	if err := validID(body.Blocker); err != nil {
+		return "", err
+	}
+	if err := cards.AddDependency(r.Context(), id, body.Blocker); err != nil {
+		return "", err
+	}
+	s.recordEvent(r.Context(), st, linestore.EventUpdate, id, "blocked by "+body.Blocker)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	return "dep " + id, nil
+}
+
 // ownerUpdate handles POST /v1/cards/{id}/update: title and priority only.
 func (s *Server) ownerUpdate(w http.ResponseWriter, r *http.Request, cards Cards, st *Station, id string) (string, error) {
 	var u CardUpdate

@@ -51,6 +51,7 @@ func TestOwnerRightsTable(t *testing.T) {
 		{"update", func(c Client) error { return c.CardUpdate(ctx, "x-5", CardUpdate{Title: &title, Priority: &prio}) }, true, false, "update x-5 new title 1"},
 		{"close", func(c Client) error { return c.CardClose(ctx, "x-5", "done") }, true, true, "close x-5 king-laptop done"},
 		{"reopen", func(c Client) error { return c.CardReopen(ctx, "x-5", "again") }, true, false, "reopen x-5 king-laptop again"},
+		{"dep", func(c Client) error { return c.CardDepend(ctx, "x-5", "x-6") }, true, false, "dep x-5 blocked-by x-6"},
 		{"approve", func(c Client) error { return c.CardApprove(ctx, "x-5") }, true, false, "label x-5 line"},
 		{"list", func(c Client) error {
 			_, err := c.CardsList(ctx, ListFilter{Status: "open", Label: "line", Parent: "x-1", Ready: true})

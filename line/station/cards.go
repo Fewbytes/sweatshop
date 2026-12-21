@@ -309,6 +309,7 @@ var cardActions = map[string][]string{
 	"update":   {ownerRole},
 	"reopen":   {ownerRole},
 	"approve":  {ownerRole},
+	"dep":      {ownerRole},
 }
 
 // routeCards handles /v1/cards and /v1/cards/{id}[/<action in cardActions>].
@@ -381,6 +382,8 @@ func (s *Server) routeCards(w http.ResponseWriter, r *http.Request, st *Station)
 		return s.ownerReopen(w, r, cards, st, id)
 	case parts[1] == "approve":
 		return s.ownerApprove(w, r, cards, st, id)
+	case parts[1] == "dep":
+		return s.ownerDep(w, r, cards, st, id)
 	case parts[1] == "offer":
 		return s.offer(w, r, cards, st, id)
 	case parts[1] == "close" && st.Role == viceroyRole:

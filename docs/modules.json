@@ -618,13 +618,13 @@
         "Version"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 66,
+      "hotspot_rank": 71,
       "imported_by": [
         "bughunt/cmd/bughunt"
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "938efddb90d0a977c3268684b286b322ad421b72",
+      "measured_at_commit": "40c39c40aea95955b0c7598598f4f362bda2c2b8",
       "purpose": "Package version carries build metadata injected at link time."
     },
     "depmaint/cmd/depmaint": {
@@ -938,7 +938,7 @@
         "Store"
       ],
       "hidden_coupling_ratio": 0.333,
-      "hotspot_rank": 30,
+      "hotspot_rank": 35,
       "imported_by": [
         "depmaint/internal/cli"
       ],
@@ -948,7 +948,7 @@
         "depmaint/internal/snapshot"
       ],
       "lcom4": 1,
-      "measured_at_commit": "bbcf27d6603ada692f221af64b46106f2cc78497",
+      "measured_at_commit": "40c39c40aea95955b0c7598598f4f362bda2c2b8",
       "purpose": "Package store persists graph snapshots, nodes, edges, and enrichment in"
     },
     "depmaint/internal/version": {
@@ -1032,6 +1032,34 @@
       "measured_at_commit": "6d7eb899137582bbfdb16c10de464402f89ef47a",
       "purpose": "Package attest signs and verifies DSSE envelopes carrying in-toto"
     },
+    "line/cardsclient": {
+      "entry_point_count": 12,
+      "entry_points": [
+        "Config",
+        "ConfigPath",
+        "Keychain",
+        "LineEntry",
+        "LoadConfig",
+        "OpenTunnel",
+        "RemoteURLs",
+        "ResolveToken",
+        "SSHConfig",
+        "SystemKeychain",
+        "Tunnel",
+        "UserSSHConfig"
+      ],
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 29,
+      "imported_by": [
+        "line/cmd/sweatshop"
+      ],
+      "imports": [
+        "line/secret"
+      ],
+      "lcom4": 3,
+      "measured_at_commit": "40c39c40aea95955b0c7598598f4f362bda2c2b8",
+      "purpose": "Package cardsclient is the owner's side of `sweatshop cards`: it reads the"
+    },
     "line/cistats": {
       "entry_point_count": 15,
       "entry_points": [
@@ -1096,12 +1124,13 @@
     "line/cmd/sweatshop": {
       "entry_point_count": 0,
       "entry_points": [],
-      "hidden_coupling_ratio": 0.071,
+      "hidden_coupling_ratio": 0.053,
       "hotspot_rank": 2,
       "imported_by": [],
       "imports": [
         "line/andon",
         "line/attest",
+        "line/cardsclient",
         "line/cistats",
         "line/constitution",
         "line/controller",
@@ -1126,7 +1155,7 @@
         "line/witness"
       ],
       "lcom4": 1,
-      "measured_at_commit": "cbaf391f33ca14d3347910fd8f659d73eea494e6",
+      "measured_at_commit": "40c39c40aea95955b0c7598598f4f362bda2c2b8",
       "purpose": "Command sweatshop administers an assembly line (witness keys, the merge"
     },
     "line/constitution": {
@@ -1767,8 +1796,9 @@
         "S3SecretKeyCred"
       ],
       "hidden_coupling_ratio": 0.333,
-      "hotspot_rank": 44,
+      "hotspot_rank": 42,
       "imported_by": [
+        "line/cardsclient",
         "line/cmd/sweatshop",
         "line/quadlet",
         "line/report",
@@ -1776,7 +1806,7 @@
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "5f2ecac25e8f75a754019ae21ec81259439fade6",
+      "measured_at_commit": "40c39c40aea95955b0c7598598f4f362bda2c2b8",
       "purpose": "Package secret resolves named line secrets (the model token, the Discord"
     },
     "line/station": {
