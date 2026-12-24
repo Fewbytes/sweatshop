@@ -160,6 +160,13 @@ func TestServerHandshakeListsTools(t *testing.T) {
 	if res["protocolVersion"] != protocolVersion {
 		t.Fatalf("initialize result = %v", res)
 	}
+	info, _ := res["serverInfo"].(map[string]any)
+	if name, _ := info["name"].(string); name != "sweatshop-line" {
+		t.Fatalf("serverInfo.name = %v, want sweatshop-line", info["name"])
+	}
+	if version, _ := info["version"].(string); version == "" {
+		t.Fatalf("serverInfo.version must be a non-empty string, got %v", info["version"])
+	}
 	if _, ok := res["capabilities"].(map[string]any)["tools"]; !ok {
 		t.Fatalf("initialize does not advertise tools: %v", res)
 	}

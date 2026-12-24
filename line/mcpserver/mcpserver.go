@@ -17,6 +17,15 @@ import (
 
 const protocolVersion = "2024-11-05"
 
+// serverName and serverVersion fill initialize's serverInfo. MCP clients such
+// as Claude Code reject a server whose serverInfo lacks a string version. The
+// sweatshop binary has no stamped build version, so this is a constant; bump
+// it when the tool set changes.
+const (
+	serverName    = "sweatshop-line"
+	serverVersion = "0.1.0"
+)
+
 // maxMessageBytes bounds one JSON-RPC line; bufio's 64KB default would end
 // the session on a large request.
 const maxMessageBytes = 16 << 20
@@ -237,7 +246,7 @@ func (s *Server) handle(ctx context.Context, req message) response {
 		return response{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{
 			"protocolVersion": protocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]string{"name": "sweatshop-line"},
+			"serverInfo":      map[string]string{"name": serverName, "version": serverVersion},
 		}}
 	case "tools/list":
 		return response{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"tools": toolList}}
