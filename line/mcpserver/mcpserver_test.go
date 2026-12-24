@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Fewbytes/sweatshop/line/linestore"
 	"github.com/Fewbytes/sweatshop/line/station"
@@ -21,8 +22,43 @@ type fakeStatus struct {
 	logs   []linestore.LogLine
 	err    error
 
-	eventFilter []string
-	logFilter   []string
+	reportKeys []string
+	reports    map[string]string
+	maxTTL     time.Duration
+
+	eventFilter  []string
+	logFilter    []string
+	reportPrefix string
+	presignKey   string
+	presignTTL   time.Duration
+}
+
+func (f *fakeStatus) ListReports(_ context.Context, prefix string) ([]string, error) {
+	f.reportPrefix = prefix
+	return f.reportKeys, f.err
+}
+
+func (f *fakeStatus) GetReport(_ context.Context, key string) ([]byte, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	body, ok := f.reports[key]
+	if !ok {
+		return nil, errors.New("404 no object " + key)
+	}
+	return []byte(body), nil
+}
+
+// PresignReport refuses a ttl above maxTTL like the station does.
+func (f *fakeStatus) PresignReport(_ context.Context, key string, ttl time.Duration) (station.PresignedReport, error) {
+	f.presignKey, f.presignTTL = key, ttl
+	if f.err != nil {
+		return station.PresignedReport{}, f.err
+	}
+	if ttl > f.maxTTL {
+		return station.PresignedReport{}, errors.New("400 ttl exceeds the constitution's viceroy.presign_max_ttl")
+	}
+	return station.PresignedReport{URL: "https://bucket/" + key + "?sig=x", TTL: ttl.String()}, nil
 }
 
 func (f *fakeStatus) Status(context.Context) (station.Status, error) { return f.st, f.err }
@@ -137,8 +173,9 @@ func TestServerHandshakeListsTools(t *testing.T) {
 	for _, tool := range tools {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	if got := strings.Join(names, ","); got != "line_status,line_events,line_logs,cards_label_add,cards_label_remove" {
-		t.Fatalf("tools = %s, want line_status,line_events,line_logs,cards_label_add,cards_label_remove", got)
+	want := "line_status,line_events,line_logs,cards_label_add,cards_label_remove,reports_list,reports_get,reports_presign"
+	if got := strings.Join(names, ","); got != want {
+		t.Fatalf("tools = %s, want %s", got, want)
 	}
 }
 
@@ -262,5 +299,54 @@ func TestLabelToolRejectsMissingArguments(t *testing.T) {
 	reply := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cards_label_add","arguments":{"id":"x-1"}}}`)
 	if got := reply["error"].(map[string]any)["code"]; got != float64(codeInvalidParams) {
 		t.Fatalf("error code = %v, want %d", got, codeInvalidParams)
+	}
+}
+
+func TestReportsToolsListGetAndPresignAcrossReportKinds(t *testing.T) {
+	keys := []string{"kaizen/a.json", "heijunka/b.json", "gemba/c.json", "ci/d.txt"}
+	fake := &fakeStatus{
+		reportKeys: keys,
+		reports:    map[string]string{"gemba/c.json": `{"verdict":"ok"}`},
+		maxTTL:     time.Hour,
+	}
+	s := startSession(t, fake)
+
+	list := toolText(t, s.call(`{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"reports_list","arguments":{"prefix":"k"}}}`))
+	var got []string
+	if err := json.Unmarshal([]byte(list), &got); err != nil || strings.Join(got, ",") != strings.Join(keys, ",") {
+		t.Fatalf("reports_list = %q (%v), want %v", list, err, keys)
+	}
+	if fake.reportPrefix != "k" {
+		t.Fatalf("list prefix = %q, want k", fake.reportPrefix)
+	}
+
+	if body := toolText(t, s.call(`{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"reports_get","arguments":{"key":"gemba/c.json"}}}`)); body != `{"verdict":"ok"}` {
+		t.Fatalf("reports_get = %q, want the object bytes", body)
+	}
+
+	link := toolText(t, s.call(`{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"reports_presign","arguments":{"key":"kaizen/a.json","ttl":"15m"}}}`))
+	if !strings.Contains(link, `"url":"https://bucket/kaizen/a.json`) || !strings.Contains(link, `"ttl":"15m0s"`) {
+		t.Fatalf("reports_presign = %q, want a link living 15m0s", link)
+	}
+	if fake.presignKey != "kaizen/a.json" || fake.presignTTL != 15*time.Minute {
+		t.Fatalf("presign asked for %q ttl %s, want kaizen/a.json 15m", fake.presignKey, fake.presignTTL)
+	}
+}
+
+func TestReportsPresignRefusesTTLAboveCapAndMalformedTTL(t *testing.T) {
+	s := startSession(t, &fakeStatus{maxTTL: time.Hour})
+	for name, ttl := range map[string]string{"above cap": "2h", "malformed": "soon"} {
+		reply := s.call(`{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"reports_presign","arguments":{"key":"kaizen/a.json","ttl":"` + ttl + `"}}}`)
+		if reply["result"].(map[string]any)["isError"] != true {
+			t.Errorf("%s: ttl %s was not refused: %v", name, ttl, reply)
+		}
+	}
+}
+
+func TestReportsGetReportsMissingObjectVerbatim(t *testing.T) {
+	s := startSession(t, &fakeStatus{})
+	res := s.call(`{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"reports_get","arguments":{"key":"nope"}}}`)["result"].(map[string]any)
+	if res["isError"] != true || res["content"].([]any)[0].(map[string]any)["text"] != "404 no object nope" {
+		t.Fatalf("result = %v, want isError with the station's message", res)
 	}
 }

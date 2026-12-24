@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/Fewbytes/sweatshop/line/linestore"
 	"github.com/Fewbytes/sweatshop/line/station"
@@ -33,6 +34,9 @@ type LineSource interface {
 	Status(ctx context.Context) (station.Status, error)
 	Events(ctx context.Context, since, card, station string) ([]linestore.Event, error)
 	Logs(ctx context.Context, since, station string) ([]linestore.LogLine, error)
+	ListReports(ctx context.Context, prefix string) ([]string, error)
+	GetReport(ctx context.Context, key string) ([]byte, error)
+	PresignReport(ctx context.Context, key string, ttl time.Duration) (station.PresignedReport, error)
 }
 
 // LabelSource is the station API write behind cards_label_add and
@@ -80,6 +84,10 @@ const (
 	toolLineLogs         = "line_logs"
 	toolCardsLabelAdd    = "cards_label_add"
 	toolCardsLabelRemove = "cards_label_remove"
+
+	toolReportsList    = "reports_list"
+	toolReportsGet     = "reports_get"
+	toolReportsPresign = "reports_presign"
 )
 
 func stringProperty(description string) map[string]any {
@@ -124,6 +132,25 @@ var toolList = []toolInfo{{
 	Name:        toolCardsLabelRemove,
 	Description: "Remove a label from a card. The station refuses labels the caller may not set and its refusal is returned verbatim.",
 	InputSchema: labelToolSchema(),
+}, {
+	Name:        toolReportsList,
+	Description: "Read-only keys of the reports bucket (kaizen, heijunka, gemba and CI reports) under a prefix (viceroy token only).",
+	InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+		"prefix": stringProperty("only keys starting with this prefix; default all keys"),
+	}},
+}, {
+	Name:        toolReportsGet,
+	Description: "Read-only content of one report object by key (viceroy token only).",
+	InputSchema: map[string]any{"type": "object", "required": []string{"key"}, "properties": map[string]any{
+		"key": stringProperty("object key as returned by reports_list"),
+	}},
+}, {
+	Name:        toolReportsPresign,
+	Description: "Time-limited read-only link to a kaizen report; a ttl above the constitution's viceroy.presign_max_ttl is refused (viceroy token only).",
+	InputSchema: map[string]any{"type": "object", "required": []string{"key"}, "properties": map[string]any{
+		"key": stringProperty("kaizen report key as returned by reports_list"),
+		"ttl": stringProperty("link lifetime, e.g. 15m; default the constitution's maximum"),
+	}},
 }}
 
 // Serve answers requests from in until it closes. A malformed line gets a
@@ -176,6 +203,9 @@ func (s *Server) call(ctx context.Context, req message) response {
 			Station string `json:"station"`
 			ID      string `json:"id"`
 			Label   string `json:"label"`
+			Prefix  string `json:"prefix"`
+			Key     string `json:"key"`
+			TTL     string `json:"ttl"`
 		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(req.Params, &params); err != nil {
@@ -203,6 +233,23 @@ func (s *Server) call(ctx context.Context, req message) response {
 			return toolResult(req.ID, true, err.Error())
 		}
 		return toolResult(req.ID, false, "ok")
+	case toolReportsList:
+		data, err = s.Line.ListReports(ctx, args.Prefix)
+	case toolReportsGet:
+		// Report bytes are returned as the text itself, not JSON-encoded.
+		content, getErr := s.Line.GetReport(ctx, args.Key)
+		if getErr != nil {
+			return toolResult(req.ID, true, getErr.Error())
+		}
+		return toolResult(req.ID, false, string(content))
+	case toolReportsPresign:
+		var ttl time.Duration
+		if args.TTL != "" {
+			if ttl, err = time.ParseDuration(args.TTL); err != nil {
+				return toolResult(req.ID, true, fmt.Sprintf("ttl %q: want a duration like 15m", args.TTL))
+			}
+		}
+		data, err = s.Line.PresignReport(ctx, args.Key, ttl)
 	default:
 		return errorResponse(req.ID, codeMethodNotFound, "unknown tool: "+params.Name)
 	}
