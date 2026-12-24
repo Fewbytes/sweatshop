@@ -1146,6 +1146,7 @@
         "line/linelog",
         "line/linestore",
         "line/maker",
+        "line/mcpserver",
         "line/mirror",
         "line/purity",
         "line/quadlet",
@@ -1644,6 +1645,24 @@
       "measured_at_commit": "07bb65d68c944abbbaf996996c755f765951e5a0",
       "purpose": "Package maker runs a Maker station: a host-side loop that takes a ready"
     },
+    "line/mcpserver": {
+      "entry_point_count": 2,
+      "entry_points": [
+        "Server",
+        "StatusSource"
+      ],
+      "hidden_coupling_ratio": 0.0,
+      "hotspot_rank": 75,
+      "imported_by": [
+        "line/cmd/sweatshop"
+      ],
+      "imports": [
+        "line/station"
+      ],
+      "lcom4": 1,
+      "measured_at_commit": "",
+      "purpose": "Package mcpserver exposes the line's station API as an MCP server over"
+    },
     "line/mirror": {
       "entry_point_count": 7,
       "entry_points": [
@@ -1836,6 +1855,7 @@
         "line/heijunka",
         "line/kaizen",
         "line/maker",
+        "line/mcpserver",
         "line/runner",
         "line/viceroy"
       ],

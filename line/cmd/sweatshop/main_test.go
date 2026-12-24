@@ -1058,3 +1058,25 @@ func TestKaizenPurityPrintsJSONAndMarkdownReports(t *testing.T) {
 		t.Error("unknown --format accepted")
 	}
 }
+
+func TestLineMCPServesLineStatusFromEnvironment(t *testing.T) {
+	dir, _ := initLine(t)
+	serveLine(t, dir, "maker-1")
+
+	in := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"line_status"}}` + "\n")
+	var out bytes.Buffer
+	if err := lineMCP(in, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `\"master\":`) {
+		t.Fatalf("mcp output lacks the line status: %q", out.String())
+	}
+	if strings.Contains(out.String(), `"isError":true`) {
+		t.Fatalf("line_status failed: %q", out.String())
+	}
+
+	t.Setenv("SWEATSHOP_LINE_TOKEN", "")
+	if err := run([]string{"line", "mcp"}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "SWEATSHOP_LINE_TOKEN") {
+		t.Fatalf("mcp without token: %v", err)
+	}
+}

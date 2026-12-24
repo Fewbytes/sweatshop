@@ -43,6 +43,7 @@ import (
 	"github.com/Fewbytes/sweatshop/line/linelog"
 	"github.com/Fewbytes/sweatshop/line/linestore"
 	"github.com/Fewbytes/sweatshop/line/maker"
+	"github.com/Fewbytes/sweatshop/line/mcpserver"
 	"github.com/Fewbytes/sweatshop/line/mirror"
 	"github.com/Fewbytes/sweatshop/line/purity"
 	"github.com/Fewbytes/sweatshop/line/quadlet"
@@ -77,6 +78,7 @@ const usage = `usage:
   sweatshop cards [--line NAME] label ID [--add L]... [--remove L]... | update ID [--title T] [--priority N] | approve ID | dep ID --on BLOCKER
                                         owner client for the line serving this checkout's git remote (lines.toml in ~/.config/sweatshop); --line names it; ssh:// line urls open a tunnel
   sweatshop line status                 print the line's master and andon state
+  sweatshop line mcp                    serve the line's station API as an MCP server on stdin/stdout
   sweatshop line usage --card ID (--tokens N | --claude-output FILE)
                                         report tokens this station spent on a card, counted against the constitution's token budgets; with --claude-output, read the tokens from a claude -p --output-format json result and print its text
   sweatshop line stats [--since D]      print CI health: pass rate, durations, slow, failing and flaky tests, time to green (D: 36h, 7d)
@@ -211,6 +213,8 @@ func runLine(args []string, stdout io.Writer) error {
 		return lineReports(args[1:], stdout)
 	case len(args) == 1 && args[0] == "status":
 		return lineStatus(stdout)
+	case len(args) == 1 && args[0] == "mcp":
+		return lineMCP(os.Stdin, stdout)
 	case args[0] == "cards":
 		return lineCards(args[1:], os.Stdin, stdout)
 	case args[0] == "channel":
@@ -1356,6 +1360,16 @@ func lineUsage(args []string, stdout io.Writer) error {
 		return err
 	}
 	return c.ReportTokenUsage(context.Background(), *card, *tokens)
+}
+
+// lineMCP serves MCP on stdin/stdout with the station URL and token from the
+// environment, like every other client command.
+func lineMCP(stdin io.Reader, stdout io.Writer) error {
+	c, err := lineClient()
+	if err != nil {
+		return err
+	}
+	return (&mcpserver.Server{Status: c}).Serve(context.Background(), stdin, stdout)
 }
 
 func lineStatus(stdout io.Writer) error {
