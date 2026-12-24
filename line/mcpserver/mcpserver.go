@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/Fewbytes/sweatshop/line/linestore"
 	"github.com/Fewbytes/sweatshop/line/station"
 )
 
@@ -26,16 +27,18 @@ const (
 	codeInvalidParams  = -32602
 )
 
-// StatusSource is the station API operation behind the line_status tool;
-// station.Client implements it.
-type StatusSource interface {
+// LineSource is the read-only station API behind the tools; station.Client
+// implements it. It has no write method, so no tool can change the line.
+type LineSource interface {
 	Status(ctx context.Context) (station.Status, error)
+	Events(ctx context.Context, since, card, station string) ([]linestore.Event, error)
+	Logs(ctx context.Context, since, station string) ([]linestore.LogLine, error)
 }
 
 // Server serves MCP requests, one JSON object per line, for one station
 // client.
 type Server struct {
-	Status StatusSource
+	Line LineSource
 }
 
 type message struct {
@@ -63,12 +66,35 @@ type toolInfo struct {
 	InputSchema map[string]any `json:"inputSchema"`
 }
 
-const toolLineStatus = "line_status"
+const (
+	toolLineStatus = "line_status"
+	toolLineEvents = "line_events"
+	toolLineLogs   = "line_logs"
+)
+
+func stringProperty(description string) map[string]any {
+	return map[string]any{"type": "string", "description": description}
+}
 
 var toolList = []toolInfo{{
 	Name:        toolLineStatus,
 	Description: "Read-only snapshot of the line: master commit, stations, held cards, budgets and andon state.",
 	InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+}, {
+	Name:        toolLineEvents,
+	Description: "Read-only line events, oldest first, optionally filtered.",
+	InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+		"since":   stringProperty("only events from the last duration, e.g. 36h or 7d; default all history"),
+		"card":    stringProperty("only events of this card ID"),
+		"station": stringProperty("only events by this station"),
+	}},
+}, {
+	Name:        toolLineLogs,
+	Description: "Read-only redacted logs of line components (viceroy token only).",
+	InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+		"since":   stringProperty("only lines from the last duration, e.g. 36h or 7d; default all stored lines"),
+		"station": stringProperty("only lines of this station (serve is the station API)"),
+	}},
 }}
 
 // Serve answers requests from in until it closes. A malformed line gets a
@@ -114,21 +140,35 @@ func (s *Server) handle(ctx context.Context, req message) response {
 
 func (s *Server) call(ctx context.Context, req message) response {
 	var params struct {
-		Name string `json:"name"`
+		Name      string `json:"name"`
+		Arguments struct {
+			Since   string `json:"since"`
+			Card    string `json:"card"`
+			Station string `json:"station"`
+		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(req.Params, &params); err != nil {
 		return errorResponse(req.ID, codeInvalidParams, err.Error())
 	}
-	if params.Name != toolLineStatus {
+	args := params.Arguments
+	var data any
+	var err error
+	switch params.Name {
+	case toolLineStatus:
+		data, err = s.Line.Status(ctx)
+	case toolLineEvents:
+		data, err = s.Line.Events(ctx, args.Since, args.Card, args.Station)
+	case toolLineLogs:
+		data, err = s.Line.Logs(ctx, args.Since, args.Station)
+	default:
 		return errorResponse(req.ID, codeMethodNotFound, "unknown tool: "+params.Name)
 	}
-	st, err := s.Status.Status(ctx)
 	if err != nil {
 		return toolResult(req.ID, true, err.Error())
 	}
-	encoded, err := json.Marshal(st)
+	encoded, err := json.Marshal(data)
 	if err != nil {
-		return toolResult(req.ID, true, fmt.Sprintf("encode status: %v", err))
+		return toolResult(req.ID, true, fmt.Sprintf("encode %s: %v", params.Name, err))
 	}
 	return toolResult(req.ID, false, string(encoded))
 }

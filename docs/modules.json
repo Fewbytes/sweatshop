@@ -1598,6 +1598,7 @@
       "imported_by": [
         "line/cmd/sweatshop",
         "line/heijunka",
+        "line/mcpserver",
         "line/station"
       ],
       "imports": [
@@ -1648,8 +1649,8 @@
     "line/mcpserver": {
       "entry_point_count": 2,
       "entry_points": [
-        "Server",
-        "StatusSource"
+        "LineSource",
+        "Server"
       ],
       "hidden_coupling_ratio": 0.0,
       "hotspot_rank": 75,
@@ -1657,6 +1658,7 @@
         "line/cmd/sweatshop"
       ],
       "imports": [
+        "line/linestore",
         "line/station"
       ],
       "lcom4": 1,
