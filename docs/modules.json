@@ -1647,8 +1647,9 @@
       "purpose": "Package maker runs a Maker station: a host-side loop that takes a ready"
     },
     "line/mcpserver": {
-      "entry_point_count": 4,
+      "entry_point_count": 5,
       "entry_points": [
+        "ConstitutionSource",
         "LabelSource",
         "LineSource",
         "Server",

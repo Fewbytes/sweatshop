@@ -173,7 +173,7 @@ func TestServerHandshakeListsTools(t *testing.T) {
 	for _, tool := range tools {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	want := "line_status,line_events,line_logs,cards_label_add,cards_label_remove,reports_list,reports_get,reports_presign,line_dolt_sync,line_sync_master"
+	want := "line_status,line_events,line_logs,cards_label_add,cards_label_remove,reports_list,reports_get,reports_presign,line_dolt_sync,line_sync_master,constitution_get,constitution_log,constitution_propose"
 	if got := strings.Join(names, ","); got != want {
 		t.Fatalf("tools = %s, want %s", got, want)
 	}
@@ -404,5 +404,62 @@ func TestSyncMasterToolRejectsMissingRepo(t *testing.T) {
 	reply := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"line_sync_master","arguments":{}}}`)
 	if got := reply["error"].(map[string]any)["code"]; got != float64(codeInvalidParams) {
 		t.Fatalf("error code = %v, want %d", got, codeInvalidParams)
+	}
+}
+
+// fakeConstitution holds a live constitution and the proposals posted for
+// approval; propose never touches the live text, as at the station.
+type fakeConstitution struct {
+	live      string
+	proposals []string
+}
+
+func (f *fakeConstitution) ConstitutionGet(context.Context) ([]byte, error) {
+	return []byte(f.live), nil
+}
+
+func (f *fakeConstitution) ConstitutionLog(context.Context) ([]station.ConstitutionEntry, error) {
+	return []station.ConstitutionEntry{{Commit: "c2", Message: "raise budget"}, {Commit: "c1", Message: "import"}}, nil
+}
+
+func (f *fakeConstitution) ConstitutionPropose(_ context.Context, toml []byte) (int, error) {
+	f.proposals = append(f.proposals, string(toml))
+	return len(f.proposals), nil
+}
+
+func TestConstitutionToolsReadAndOnlyPropose(t *testing.T) {
+	fake := &fakeConstitution{live: "name = \"live\"\n"}
+	s := startSessionWith(t, &Server{Constitution: fake})
+
+	got := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"constitution_get","arguments":{}}}`)
+	if text, isErr := toolTextAndError(got); isErr || text != "name = \"live\"\n" {
+		t.Fatalf("constitution_get = %q (isError %v)", text, isErr)
+	}
+	log := s.call(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"constitution_log","arguments":{}}}`)
+	wantLog := `[{"commit":"c2","message":"raise budget"},{"commit":"c1","message":"import"}]`
+	if text, isErr := toolTextAndError(log); isErr || text != wantLog {
+		t.Fatalf("constitution_log = %q (isError %v), want %q", text, isErr, wantLog)
+	}
+	prop := s.call(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"constitution_propose","arguments":{"toml":"name = \"new\"\n"}}}`)
+	if text, isErr := toolTextAndError(prop); isErr || text != `{"proposal":1}` {
+		t.Fatalf("constitution_propose = %q (isError %v)", text, isErr)
+	}
+	if len(fake.proposals) != 1 || fake.proposals[0] != "name = \"new\"\n" {
+		t.Fatalf("proposals = %q, want the posted TOML", fake.proposals)
+	}
+	if fake.live != "name = \"live\"\n" {
+		t.Fatalf("live constitution = %q, propose must not change it", fake.live)
+	}
+}
+
+func TestConstitutionProposeToolRejectsMissingToml(t *testing.T) {
+	fake := &fakeConstitution{}
+	s := startSessionWith(t, &Server{Constitution: fake})
+	reply := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"constitution_propose","arguments":{}}}`)
+	if got := reply["error"].(map[string]any)["code"]; got != float64(codeInvalidParams) {
+		t.Fatalf("error code = %v, want %d", got, codeInvalidParams)
+	}
+	if len(fake.proposals) != 0 {
+		t.Fatalf("proposals = %q, want none", fake.proposals)
 	}
 }

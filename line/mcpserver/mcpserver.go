@@ -54,12 +54,23 @@ type SyncSource interface {
 	SyncMaster(ctx context.Context, repoDir string) (string, error)
 }
 
+// ConstitutionSource is the station API behind the constitution_* tools;
+// station.Client implements it. Propose only posts the proposal to the
+// channel for the king's approval and changes nothing by itself.
+type ConstitutionSource interface {
+	ConstitutionGet(ctx context.Context) ([]byte, error)
+	ConstitutionLog(ctx context.Context) ([]station.ConstitutionEntry, error)
+	ConstitutionPropose(ctx context.Context, toml []byte) (int, error)
+}
+
 // Server serves MCP requests, one JSON object per line, for one station
 // client.
 type Server struct {
 	Line   LineSource
 	Labels LabelSource
 	Sync   SyncSource
+
+	Constitution ConstitutionSource
 }
 
 type message struct {
@@ -99,6 +110,10 @@ const (
 	toolReportsPresign = "reports_presign"
 	toolLineDoltSync   = "line_dolt_sync"
 	toolLineSyncMaster = "line_sync_master"
+
+	toolConstitutionGet     = "constitution_get"
+	toolConstitutionLog     = "constitution_log"
+	toolConstitutionPropose = "constitution_propose"
 )
 
 func stringProperty(description string) map[string]any {
@@ -174,6 +189,22 @@ var toolList = []toolInfo{{
 		"properties": map[string]any{"repo": stringProperty("path of the clone to refresh")},
 		"required":   []string{"repo"},
 	},
+}, {
+	Name:        toolConstitutionGet,
+	Description: "Read-only current constitution as TOML.",
+	InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+}, {
+	Name:        toolConstitutionLog,
+	Description: "Read-only constitution history, newest first.",
+	InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+}, {
+	Name:        toolConstitutionPropose,
+	Description: "Propose a full new constitution (viceroy only). Only posts the proposal to the channel for the king's approval; the live constitution does not change until the king approves.",
+	InputSchema: map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"toml": stringProperty("the complete proposed constitution TOML")},
+		"required":   []string{"toml"},
+	},
 }}
 
 // Serve answers requests from in until it closes. A malformed line gets a
@@ -230,6 +261,7 @@ func (s *Server) call(ctx context.Context, req message) response {
 			Key     string `json:"key"`
 			TTL     string `json:"ttl"`
 			Repo    string `json:"repo"`
+			TOML    string `json:"toml"`
 		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(req.Params, &params); err != nil {
@@ -283,6 +315,23 @@ func (s *Server) call(ctx context.Context, req message) response {
 		var master string
 		if master, err = s.Sync.SyncMaster(ctx, args.Repo); err == nil {
 			data = map[string]string{"master": master}
+		}
+	case toolConstitutionGet:
+		// The TOML is returned as the text itself, not JSON-encoded.
+		content, getErr := s.Constitution.ConstitutionGet(ctx)
+		if getErr != nil {
+			return toolResult(req.ID, true, getErr.Error())
+		}
+		return toolResult(req.ID, false, string(content))
+	case toolConstitutionLog:
+		data, err = s.Constitution.ConstitutionLog(ctx)
+	case toolConstitutionPropose:
+		if args.TOML == "" {
+			return errorResponse(req.ID, codeInvalidParams, params.Name+" needs toml")
+		}
+		var proposal int
+		if proposal, err = s.Constitution.ConstitutionPropose(ctx, []byte(args.TOML)); err == nil {
+			data = map[string]int{"proposal": proposal}
 		}
 	default:
 		return errorResponse(req.ID, codeMethodNotFound, "unknown tool: "+params.Name)
