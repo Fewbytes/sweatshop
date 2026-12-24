@@ -318,15 +318,9 @@ func (s *Server) routeWorkloads(w http.ResponseWriter, r *http.Request, st *Stat
 		if err := requireMethod(w, r, http.MethodGet); err != nil {
 			return "", err
 		}
-		f, err := s.Workloads.read()
+		out, err := s.Workloads.filtered(st.seesWorkload)
 		if err != nil {
 			return "", err
-		}
-		out := []Workload{}
-		for _, wl := range f.Workloads {
-			if st.seesWorkload(wl) {
-				out = append(out, wl)
-			}
 		}
 		writeJSON(w, http.StatusOK, out)
 		return "workloads list", nil
@@ -382,15 +376,9 @@ func (s *Server) routeController(w http.ResponseWriter, r *http.Request, st *Sta
 		if err := requireMethod(w, r, http.MethodGet); err != nil {
 			return "", err
 		}
-		f, err := s.Workloads.read()
+		out, err := s.Workloads.filtered(Workload.controllerVisible)
 		if err != nil {
 			return "", err
-		}
-		out := []Workload{}
-		for _, wl := range f.Workloads {
-			if wl.controllerVisible() {
-				out = append(out, wl)
-			}
 		}
 		writeJSON(w, http.StatusOK, out)
 		return "controller pending", nil

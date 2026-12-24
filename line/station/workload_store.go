@@ -216,6 +216,21 @@ func (ws *WorkloadStore) read() (workloadFile, error) {
 	return f, err
 }
 
+// filtered returns the workloads keep accepts, never nil so it encodes as [].
+func (ws *WorkloadStore) filtered(keep func(Workload) bool) ([]Workload, error) {
+	f, err := ws.read()
+	if err != nil {
+		return nil, err
+	}
+	out := []Workload{}
+	for _, wl := range f.Workloads {
+		if keep(wl) {
+			out = append(out, wl)
+		}
+	}
+	return out, nil
+}
+
 // find returns the index of the workload with id, or -1.
 func (f *workloadFile) find(id string) int {
 	for i, w := range f.Workloads {
