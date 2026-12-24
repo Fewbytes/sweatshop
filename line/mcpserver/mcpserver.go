@@ -35,10 +35,18 @@ type LineSource interface {
 	Logs(ctx context.Context, since, station string) ([]linestore.LogLine, error)
 }
 
+// LabelSource is the station API write behind cards_label_add and
+// cards_label_remove; station.Client implements it. The station enforces the
+// label allowlist, so the tools do not.
+type LabelSource interface {
+	CardLabels(ctx context.Context, id string, change station.LabelChange) error
+}
+
 // Server serves MCP requests, one JSON object per line, for one station
 // client.
 type Server struct {
-	Line LineSource
+	Line   LineSource
+	Labels LabelSource
 }
 
 type message struct {
@@ -67,13 +75,26 @@ type toolInfo struct {
 }
 
 const (
-	toolLineStatus = "line_status"
-	toolLineEvents = "line_events"
-	toolLineLogs   = "line_logs"
+	toolLineStatus       = "line_status"
+	toolLineEvents       = "line_events"
+	toolLineLogs         = "line_logs"
+	toolCardsLabelAdd    = "cards_label_add"
+	toolCardsLabelRemove = "cards_label_remove"
 )
 
 func stringProperty(description string) map[string]any {
 	return map[string]any{"type": "string", "description": description}
+}
+
+func labelToolSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"id":    stringProperty("card ID"),
+			"label": stringProperty("label name"),
+		},
+		"required": []string{"id", "label"},
+	}
 }
 
 var toolList = []toolInfo{{
@@ -95,6 +116,14 @@ var toolList = []toolInfo{{
 		"since":   stringProperty("only lines from the last duration, e.g. 36h or 7d; default all stored lines"),
 		"station": stringProperty("only lines of this station (serve is the station API)"),
 	}},
+}, {
+	Name:        toolCardsLabelAdd,
+	Description: "Add a label to a card. The station refuses labels the caller may not set and its refusal is returned verbatim.",
+	InputSchema: labelToolSchema(),
+}, {
+	Name:        toolCardsLabelRemove,
+	Description: "Remove a label from a card. The station refuses labels the caller may not set and its refusal is returned verbatim.",
+	InputSchema: labelToolSchema(),
 }}
 
 // Serve answers requests from in until it closes. A malformed line gets a
@@ -145,6 +174,8 @@ func (s *Server) call(ctx context.Context, req message) response {
 			Since   string `json:"since"`
 			Card    string `json:"card"`
 			Station string `json:"station"`
+			ID      string `json:"id"`
+			Label   string `json:"label"`
 		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(req.Params, &params); err != nil {
@@ -160,6 +191,18 @@ func (s *Server) call(ctx context.Context, req message) response {
 		data, err = s.Line.Events(ctx, args.Since, args.Card, args.Station)
 	case toolLineLogs:
 		data, err = s.Line.Logs(ctx, args.Since, args.Station)
+	case toolCardsLabelAdd, toolCardsLabelRemove:
+		if args.ID == "" || args.Label == "" {
+			return errorResponse(req.ID, codeInvalidParams, params.Name+" needs id and label")
+		}
+		change := station.LabelChange{Add: []string{args.Label}}
+		if params.Name == toolCardsLabelRemove {
+			change = station.LabelChange{Remove: []string{args.Label}}
+		}
+		if err := s.Labels.CardLabels(ctx, args.ID, change); err != nil {
+			return toolResult(req.ID, true, err.Error())
+		}
+		return toolResult(req.ID, false, "ok")
 	default:
 		return errorResponse(req.ID, codeMethodNotFound, "unknown tool: "+params.Name)
 	}

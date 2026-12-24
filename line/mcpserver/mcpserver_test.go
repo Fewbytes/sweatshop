@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -36,6 +37,28 @@ func (f *fakeStatus) Logs(_ context.Context, since, station string) ([]linestore
 	return f.logs, f.err
 }
 
+// fakeLabels applies label changes to one card and refuses any label outside
+// its allowlist with the station's 403 text.
+type fakeLabels struct {
+	allowed map[string]bool
+	labels  map[string]bool
+}
+
+func (f *fakeLabels) CardLabels(_ context.Context, _ string, change station.LabelChange) error {
+	for _, l := range append(append([]string{}, change.Add...), change.Remove...) {
+		if !f.allowed[l] {
+			return fmt.Errorf("403 label %q is not in the constitution's allowlist", l)
+		}
+	}
+	for _, l := range change.Add {
+		f.labels[l] = true
+	}
+	for _, l := range change.Remove {
+		delete(f.labels, l)
+	}
+	return nil
+}
+
 // session runs a Server over pipes and exchanges one request per call.
 type session struct {
 	t   *testing.T
@@ -45,11 +68,16 @@ type session struct {
 
 func startSession(t *testing.T, src LineSource) *session {
 	t.Helper()
+	return startSessionWith(t, &Server{Line: src})
+}
+
+func startSessionWith(t *testing.T, srv *Server) *session {
+	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := (&Server{Line: src}).Serve(context.Background(), inR, outW)
+		err := srv.Serve(context.Background(), inR, outW)
 		outW.Close()
 		done <- err
 	}()
@@ -88,7 +116,7 @@ func (s *session) call(line string) map[string]any {
 	return s.reply()
 }
 
-func TestServerHandshakeListsReadOnlyTools(t *testing.T) {
+func TestServerHandshakeListsTools(t *testing.T) {
 	s := startSession(t, &fakeStatus{})
 
 	init := s.call(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`)
@@ -109,8 +137,8 @@ func TestServerHandshakeListsReadOnlyTools(t *testing.T) {
 	for _, tool := range tools {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	if got := strings.Join(names, ","); got != "line_status,line_events,line_logs" {
-		t.Fatalf("tools = %s, want line_status,line_events,line_logs", got)
+	if got := strings.Join(names, ","); got != "line_status,line_events,line_logs,cards_label_add,cards_label_remove" {
+		t.Fatalf("tools = %s, want line_status,line_events,line_logs,cards_label_add,cards_label_remove", got)
 	}
 }
 
@@ -196,5 +224,43 @@ func TestLineLogsToolReportsStationErrorVerbatim(t *testing.T) {
 	text := res["content"].([]any)[0].(map[string]any)["text"]
 	if res["isError"] != true || text != "403 viceroy only" {
 		t.Fatalf("result = %v, want isError with the station's message", res)
+	}
+}
+
+func TestLabelToolsAddAndRemoveLabels(t *testing.T) {
+	labels := &fakeLabels{allowed: map[string]bool{"needs:king": true}, labels: map[string]bool{}}
+	s := startSessionWith(t, &Server{Labels: labels})
+
+	add := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cards_label_add","arguments":{"id":"x-1","label":"needs:king"}}}`)
+	if add["result"].(map[string]any)["isError"] != false || !labels.labels["needs:king"] {
+		t.Fatalf("after add: reply %v, labels %v", add, labels.labels)
+	}
+	rm := s.call(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"cards_label_remove","arguments":{"id":"x-1","label":"needs:king"}}}`)
+	if rm["result"].(map[string]any)["isError"] != false || labels.labels["needs:king"] {
+		t.Fatalf("after remove: reply %v, labels %v", rm, labels.labels)
+	}
+}
+
+func TestLabelToolReturnsStationRefusalVerbatim(t *testing.T) {
+	labels := &fakeLabels{allowed: map[string]bool{}, labels: map[string]bool{}}
+	s := startSessionWith(t, &Server{Labels: labels})
+
+	reply := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cards_label_add","arguments":{"id":"x-1","label":"line"}}}`)
+	res := reply["result"].(map[string]any)
+	text := res["content"].([]any)[0].(map[string]any)["text"]
+	want := `403 label "line" is not in the constitution's allowlist`
+	if res["isError"] != true || text != want {
+		t.Fatalf("result = %v, want isError with %q", res, want)
+	}
+	if len(labels.labels) != 0 {
+		t.Fatalf("refused label was applied: %v", labels.labels)
+	}
+}
+
+func TestLabelToolRejectsMissingArguments(t *testing.T) {
+	s := startSessionWith(t, &Server{Labels: &fakeLabels{}})
+	reply := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cards_label_add","arguments":{"id":"x-1"}}}`)
+	if got := reply["error"].(map[string]any)["code"]; got != float64(codeInvalidParams) {
+		t.Fatalf("error code = %v, want %d", got, codeInvalidParams)
 	}
 }

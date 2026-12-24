@@ -958,13 +958,13 @@
         "Version"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 69,
+      "hotspot_rank": 74,
       "imported_by": [
         "depmaint/cmd/depmaint"
       ],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "54f0a70b49cae942c9a0228703f9ef32ed1fff0f",
+      "measured_at_commit": "b84501fc22ac62bea1c603b2bbe293ebb52c28d4",
       "purpose": "Package version carries build metadata injected at link time."
     },
     "line/andon": {
@@ -1647,13 +1647,14 @@
       "purpose": "Package maker runs a Maker station: a host-side loop that takes a ready"
     },
     "line/mcpserver": {
-      "entry_point_count": 2,
+      "entry_point_count": 3,
       "entry_points": [
+        "LabelSource",
         "LineSource",
         "Server"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 75,
+      "hotspot_rank": 38,
       "imported_by": [
         "line/cmd/sweatshop"
       ],
@@ -1662,7 +1663,7 @@
         "line/station"
       ],
       "lcom4": 1,
-      "measured_at_commit": "",
+      "measured_at_commit": "b84501fc22ac62bea1c603b2bbe293ebb52c28d4",
       "purpose": "Package mcpserver exposes the line's station API as an MCP server over"
     },
     "line/mirror": {
@@ -1886,11 +1887,11 @@
       "entry_point_count": 0,
       "entry_points": [],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 72,
+      "hotspot_rank": 77,
       "imported_by": [],
       "imports": [],
       "lcom4": 1,
-      "measured_at_commit": "938efddb90d0a977c3268684b286b322ad421b72",
+      "measured_at_commit": "b84501fc22ac62bea1c603b2bbe293ebb52c28d4",
       "purpose": ""
     },
     "line/viceroy": {
