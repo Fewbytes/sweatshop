@@ -112,7 +112,7 @@
         "Server"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 26,
+      "hotspot_rank": 31,
       "imported_by": [
         "agentsh/cmd/agentshd"
       ],
@@ -129,7 +129,7 @@
         "agentsh/internal/workspace"
       ],
       "lcom4": 1,
-      "measured_at_commit": "10472eb9dcbe46cc94e710184802ee1a2e5c73d1",
+      "measured_at_commit": "e11996baa701f1e1a8833861e08ce44c310af082",
       "purpose": ""
     },
     "agentsh/internal/executor": {
@@ -1521,7 +1521,7 @@
       "purpose": "The per-language adapter interface and the types signals travel in."
     },
     "line/linedir": {
-      "entry_point_count": 16,
+      "entry_point_count": 17,
       "entry_points": [
         "AddStation",
         "CommitConstitution",
@@ -1537,7 +1537,7 @@
         "Line"
       ],
       "hidden_coupling_ratio": 0.286,
-      "hotspot_rank": 15,
+      "hotspot_rank": 14,
       "imported_by": [
         "line/cmd/sweatshop",
         "line/gemba",
@@ -1556,7 +1556,7 @@
         "line/guard"
       ],
       "lcom4": 1,
-      "measured_at_commit": "5f2ecac25e8f75a754019ae21ec81259439fade6",
+      "measured_at_commit": "e11996baa701f1e1a8833861e08ce44c310af082",
       "purpose": "Package linedir creates and loads a line directory: the on-disk home of one"
     },
     "line/linelog": {
@@ -1656,7 +1656,7 @@
         "SyncSource"
       ],
       "hidden_coupling_ratio": 0.0,
-      "hotspot_rank": 38,
+      "hotspot_rank": 28,
       "imported_by": [
         "line/cmd/sweatshop"
       ],
@@ -1665,7 +1665,7 @@
         "line/station"
       ],
       "lcom4": 1,
-      "measured_at_commit": "b84501fc22ac62bea1c603b2bbe293ebb52c28d4",
+      "measured_at_commit": "e11996baa701f1e1a8833861e08ce44c310af082",
       "purpose": "Package mcpserver exposes the line's station API as an MCP server over"
     },
     "line/mirror": {

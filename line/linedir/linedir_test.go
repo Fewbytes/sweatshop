@@ -399,3 +399,99 @@ func TestLoadReadsLineURLAndStationURLFallsBackToHostGateway(t *testing.T) {
 		t.Fatal("Load accepted a url without http scheme")
 	}
 }
+
+func TestRemoveStationRevokesOnlyThatToken(t *testing.T) {
+	ctx := context.Background()
+	l, _ := initLine(t)
+	repo := gitx.Repo{Dir: l.Remote}
+	file, err := os.ReadFile(l.Constitution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CommitConstitution(ctx, repo, file, "", "seed", "line"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"king-mcp", "king-laptop"} {
+		if _, err := AddStation(l.Dir, StationSpec{Name: name, Role: "owner"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := RemoveStation(l.Dir, "king-mcp", false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(l.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range got.Stations {
+		names = append(names, s.Name)
+	}
+	if strings.Join(names, ",") != "maker-1,andon-1,king-laptop" {
+		t.Fatalf("stations = %v", names)
+	}
+	if _, err := os.Stat(filepath.Join(l.Dir, "stations", "king-mcp")); !os.IsNotExist(err) {
+		t.Errorf("station directory survived: %v", err)
+	}
+	onRef, err := repo.ReadBlob(ctx, ConstitutionRef+":"+ConstitutionBlob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exported, err := os.ReadFile(l.Constitution)
+	if err != nil || string(exported) != string(onRef) {
+		t.Fatalf("constitution.toml is not an export of the ref: %v", err)
+	}
+	c, err := constitution.Parse(onRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, k := range c.Trust.Keys {
+		keys = append(keys, k.Name)
+	}
+	if strings.Join(keys, ",") != "maker-1,andon-1,king-laptop" {
+		t.Fatalf("trusted keys = %v", keys)
+	}
+	log, err := gittest.Git(ctx, repo.Dir, "log", "--format=%s", ConstitutionRef)
+	if err != nil || !strings.Contains(log, "station remove king-mcp") {
+		t.Fatalf("log = %q, %v", log, err)
+	}
+}
+
+func TestRemoveStationKeepsTheLastOfARole(t *testing.T) {
+	l, _ := initLine(t)
+	before, err := os.ReadFile(l.Constitution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveStation(l.Dir, "maker-1", true); err == nil || !strings.Contains(err.Error(), "last maker station") {
+		t.Fatalf("removing the last maker: err = %v", err)
+	}
+	if err := RemoveStation(l.Dir, "nobody", false); err == nil {
+		t.Fatal("removing an unknown station succeeded")
+	}
+	after, _ := os.ReadFile(l.Constitution)
+	if string(before) != string(after) {
+		t.Error("constitution changed by refused removals")
+	}
+	if got, err := Load(l.Dir); err != nil || len(got.Stations) != 2 {
+		t.Fatalf("stations = %+v, %v", got.Stations, err)
+	}
+}
+
+func TestRemoveStationLastOwnerNeedsForce(t *testing.T) {
+	l, _ := initLine(t)
+	if _, err := AddStation(l.Dir, StationSpec{Name: "king", Role: "owner"}); err != nil {
+		t.Fatal(err)
+	}
+	err := RemoveStation(l.Dir, "king", false)
+	if err == nil || !strings.Contains(err.Error(), "--force") {
+		t.Fatalf("err = %v, want a refusal naming --force", err)
+	}
+	if err := RemoveStation(l.Dir, "king", true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Load(l.Dir); err != nil || len(got.Stations) != 2 {
+		t.Fatalf("stations = %+v, %v", got.Stations, err)
+	}
+}

@@ -65,6 +65,8 @@ const usage = `usage:
                                         push master, tags and attestations fast-forward to the storage mirrors in D's constitution; CD holds deploy_key and known_hosts
   sweatshop line station add --dir D --name NAME --role ROLE
                                         add a station (key, token, trusted key) to the line in D; restart line serve
+  sweatshop line station remove --dir D --name NAME [--force]
+                                        revoke a station: line.toml entry, trusted key, token and key files; refuses the last of a role (the last owner needs --force); restart line serve
   sweatshop line serve --dir D [--addr 127.0.0.1:PORT] [--unsafe-listen] [--beads DIR] [--cold-checks]
                                         serve the station API for the line in D
   sweatshop line attest [--rev HEAD] [--repo .]
@@ -189,6 +191,8 @@ func runLine(args []string, stdout io.Writer) error {
 		return lineMirror(args[1:])
 	case len(args) >= 2 && args[0] == "station" && args[1] == "add":
 		return lineStationAdd(args[2:], stdout)
+	case len(args) >= 2 && args[0] == "station" && args[1] == "remove":
+		return lineStationRemove(args[2:], stdout)
 	case args[0] == "serve":
 		return lineServe(args[1:], stdout)
 	case args[0] == "attest" || args[0] == "merge":
@@ -475,6 +479,24 @@ func lineStationAdd(args []string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "station %s role %s key_id %s\nrestart line serve to load it\n", s.Name, s.Role, keyID)
+	return nil
+}
+
+func lineStationRemove(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("line station remove", flag.ContinueOnError)
+	dir := fs.String("dir", "", "line directory")
+	name := fs.String("name", "", "station to revoke")
+	force := fs.Bool("force", false, "allow removing the last owner station")
+	if err := parseWithoutOperands(fs, args); err != nil {
+		return err
+	}
+	if *dir == "" || *name == "" {
+		return errors.New(usage)
+	}
+	if err := linedir.RemoveStation(*dir, *name, *force); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "station %s removed\nrestart line serve to revoke its token\n", *name)
 	return nil
 }
 

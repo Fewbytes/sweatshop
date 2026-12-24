@@ -347,20 +347,7 @@ func AddStation(dir string, spec StationSpec) (Station, error) {
 	}
 	repo := gitx.Repo{Dir: l.Remote}
 	ctx := context.Background()
-	onRef, err := repo.RefExists(ctx, ConstitutionRef)
-	if err != nil {
-		return Station{}, err
-	}
-	var consData []byte
-	var head string
-	if onRef {
-		if head, err = repo.Ref(ctx, ConstitutionRef); err != nil {
-			return Station{}, err
-		}
-		consData, err = repo.ReadBlob(ctx, head+":"+ConstitutionBlob)
-	} else {
-		consData, err = os.ReadFile(l.Constitution)
-	}
+	consData, head, err := l.readConstitution(ctx, repo)
 	if err != nil {
 		return Station{}, err
 	}
@@ -380,6 +367,140 @@ func AddStation(dir string, spec StationSpec) (Station, error) {
 		return Station{}, err
 	}
 	return st, nil
+}
+
+// readConstitution returns the constitution to edit and the ref head it came
+// from: the ref's content once refs/line/constitution exists, else the file's
+// with head "".
+func (l Line) readConstitution(ctx context.Context, repo gitx.Repo) (data []byte, head string, err error) {
+	onRef, err := repo.RefExists(ctx, ConstitutionRef)
+	if err != nil {
+		return nil, "", err
+	}
+	if !onRef {
+		data, err = os.ReadFile(l.Constitution)
+		return data, "", err
+	}
+	if head, err = repo.Ref(ctx, ConstitutionRef); err != nil {
+		return nil, "", err
+	}
+	data, err = repo.ReadBlob(ctx, head+":"+ConstitutionBlob)
+	return data, head, err
+}
+
+// RemoveStation revokes one station: it drops the line.toml entry, removes the
+// station's trusted key from the constitution (committed to the ref like
+// AddStation's) and deletes <dir>/stations/<name>. It refuses to remove the
+// last station of a role, so the line keeps every role it has; the last owner
+// station may go only with force, since it is the king's way in. A running
+// `line serve` stops accepting the token on restart.
+func RemoveStation(dir, name string, force bool) error {
+	l, err := Load(dir)
+	if err != nil {
+		return err
+	}
+	idx := slices.IndexFunc(l.Stations, func(s Station) bool { return s.Name == name })
+	if idx < 0 {
+		return fmt.Errorf("station remove: no station %q", name)
+	}
+	role := l.Stations[idx].Role
+	sameRole := 0
+	for _, s := range l.Stations {
+		if s.Role == role {
+			sameRole++
+		}
+	}
+	if sameRole == 1 && (role != "owner" || !force) {
+		hint := "add another " + role + " station first"
+		if role == "owner" {
+			hint = "add another owner station first, or pass --force"
+		}
+		return fmt.Errorf("station remove: %q is the last %s station; %s", name, role, hint)
+	}
+	lineToml := filepath.Join(l.Dir, "line.toml")
+	oldLineToml, err := os.ReadFile(lineToml)
+	if err != nil {
+		return err
+	}
+	var lf lineFile
+	if err := toml.Unmarshal(oldLineToml, &lf); err != nil {
+		return fmt.Errorf("%s: %w", lineToml, err)
+	}
+	lf.Stations = slices.DeleteFunc(lf.Stations, func(s stationFile) bool { return s.Name == name })
+	repo := gitx.Repo{Dir: l.Remote}
+	ctx := context.Background()
+	cons, head, err := l.readConstitution(ctx, repo)
+	if err != nil {
+		return err
+	}
+	newCons, err := dropTrustKey(cons, name)
+	if err != nil {
+		return err
+	}
+	out, err := toml.Marshal(lf)
+	if err != nil {
+		return err
+	}
+	if err := replaceFile(lineToml, out, 0o644); err != nil {
+		return err
+	}
+	if head != "" {
+		msg := fmt.Sprintf("constitution: station remove %s (%s), by the owner", name, role)
+		_, err = CommitConstitution(ctx, repo, newCons, head, msg, "owner")
+	}
+	if err == nil {
+		err = replaceFile(l.Constitution, newCons, 0o644)
+	}
+	if err != nil {
+		replaceFile(lineToml, oldLineToml, 0o644)
+		return err
+	}
+	return os.RemoveAll(filepath.Join(l.Dir, "stations", name))
+}
+
+// dropTrustKey removes the [[trust.keys]] table named name from cons, leaving
+// the rest of the text (comments, other tables) as written, and checks that
+// the result still parses and no longer trusts that name.
+func dropTrustKey(cons []byte, name string) ([]byte, error) {
+	lines := strings.SplitAfter(string(cons), "\n")
+	var kept []string
+	dropped := false
+	for i := 0; i < len(lines); {
+		if strings.TrimSpace(lines[i]) != "[[trust.keys]]" {
+			kept = append(kept, lines[i])
+			i++
+			continue
+		}
+		end := i + 1
+		for end < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[end]), "[") {
+			end++
+		}
+		block := lines[i:end]
+		if slices.ContainsFunc(block, func(l string) bool { return strings.TrimSpace(l) == fmt.Sprintf("name = %q", name) }) {
+			dropped = true
+			// The blank line addTrust puts before the table goes with it.
+			if n := len(kept); n > 0 && strings.TrimSpace(kept[n-1]) == "" {
+				kept = kept[:n-1]
+			}
+		} else {
+			kept = append(kept, block...)
+		}
+		i = end
+	}
+	if !dropped {
+		return nil, fmt.Errorf("station remove: constitution has no trusted key named %q", name)
+	}
+	out := []byte(strings.Join(kept, ""))
+	c, err := constitution.Parse(out)
+	if err != nil {
+		return nil, fmt.Errorf("station remove: new constitution is invalid: %w", err)
+	}
+	for _, k := range c.Trust.Keys {
+		if k.Name == name {
+			return nil, fmt.Errorf("station remove: constitution still trusts a key named %q", name)
+		}
+	}
+	return out, nil
 }
 
 // addTrust appends st's trusted key to the constitution cons (the ref's
