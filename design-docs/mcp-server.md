@@ -54,6 +54,20 @@ owner mode otherwise; it fails with a message naming both when neither works.
 `cardsClient` in `line/cmd/sweatshop/cards.go` already has; the MCP command
 reuses it rather than growing a third way to reach a line.
 
+### Dedicated king token
+
+The king's MCP over ssh uses its own owner token, not the one the CLI uses, so
+it can be revoked alone. Mint it on the line host:
+
+    sweatshop line station add --dir D --role owner --name king-mcp
+
+Put the printed token in the `lines.toml` entry the MCP client reads (a
+`keychain:` or `file:` reference). Revoke it with
+`sweatshop line station remove --dir D --name king-mcp`, then restart serve; the
+other owner tokens keep working and the removed one gets 401. The event log
+names `king-mcp` on every write made through it. See
+`design-docs/named-tokens.md`.
+
 Consequences:
 
 - **No new authority.** A station's MCP can do exactly what its token already

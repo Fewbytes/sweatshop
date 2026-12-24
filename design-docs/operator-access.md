@@ -165,6 +165,15 @@ The laptop side of the Dolt route needs one more piece: push after each write.
 store; a beads hook (or the client's wrapper around `bd`) calls it after
 writes. Until then the owner runs it by hand.
 
+### A token per client
+
+Each owner-side client gets its own named owner token, so one can be revoked
+without touching the others. The king's MCP over ssh uses a dedicated one:
+`sweatshop line station add --dir D --role owner --name king-mcp` mints it and
+`sweatshop line station remove --dir D --name king-mcp` revokes it (restart
+serve to apply). Removing the last owner token needs `--force`. Details in
+`design-docs/mcp-server.md` and `design-docs/named-tokens.md`.
+
 ### Approval is a ledger entry, not a label
 
 Once cards can arrive over Dolt from anywhere that can write the Dolt
