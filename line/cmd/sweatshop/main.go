@@ -1391,7 +1391,7 @@ func lineMCP(stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return (&mcpserver.Server{Line: c, Labels: c, Sync: c, Constitution: c}).Serve(context.Background(), stdin, stdout)
+	return (&mcpserver.Server{Line: c, Cards: c, Labels: c, Sync: c, Constitution: c}).Serve(context.Background(), stdin, stdout)
 }
 
 func lineStatus(stdout io.Writer) error {

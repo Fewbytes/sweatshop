@@ -48,6 +48,19 @@ type LineSource interface {
 	PresignReport(ctx context.Context, key string, ttl time.Duration) (station.PresignedReport, error)
 }
 
+// CardsSource is the station API behind the cards_* tools other than the label
+// ones; station.Client implements it. The station decides which role may do
+// what (for example only the viceroy offers) and the tools return its refusal
+// verbatim.
+type CardsSource interface {
+	CardsList(ctx context.Context, f station.ListFilter) ([]byte, error)
+	CardShow(ctx context.Context, id string) ([]byte, error)
+	CardCreate(ctx context.Context, nc station.NewCard) ([]byte, error)
+	CardComment(ctx context.Context, id, text string) ([]byte, error)
+	CardClose(ctx context.Context, id, reason string) error
+	CardOffer(ctx context.Context, id string) ([]byte, error)
+}
+
 // LabelSource is the station API write behind cards_label_add and
 // cards_label_remove; station.Client implements it. The station enforces the
 // label allowlist, so the tools do not.
@@ -76,6 +89,7 @@ type ConstitutionSource interface {
 // client.
 type Server struct {
 	Line   LineSource
+	Cards  CardsSource
 	Labels LabelSource
 	Sync   SyncSource
 
@@ -111,6 +125,12 @@ const (
 	toolLineStatus       = "line_status"
 	toolLineEvents       = "line_events"
 	toolLineLogs         = "line_logs"
+	toolCardsList        = "cards_list"
+	toolCardsShow        = "cards_show"
+	toolCardsCreate      = "cards_create"
+	toolCardsComment     = "cards_comment"
+	toolCardsClose       = "cards_close"
+	toolCardsOffer       = "cards_offer"
 	toolCardsLabelAdd    = "cards_label_add"
 	toolCardsLabelRemove = "cards_label_remove"
 
@@ -140,6 +160,14 @@ func labelToolSchema() map[string]any {
 	}
 }
 
+func cardIDSchema(extra map[string]any, required ...string) map[string]any {
+	props := map[string]any{"id": stringProperty("card ID")}
+	for k, v := range extra {
+		props[k] = v
+	}
+	return map[string]any{"type": "object", "properties": props, "required": append([]string{"id"}, required...)}
+}
+
 var toolList = []toolInfo{{
 	Name:        toolLineStatus,
 	Description: "Read-only snapshot of the line: master commit, stations, held cards, budgets and andon state.",
@@ -159,6 +187,46 @@ var toolList = []toolInfo{{
 		"since":   stringProperty("only lines from the last duration, e.g. 36h or 7d; default all stored lines"),
 		"station": stringProperty("only lines of this station (serve is the station API)"),
 	}},
+}, {
+	Name:        toolCardsList,
+	Description: "List cards as JSON. With ready set this is the backlog: open cards with no open blockers.",
+	InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+		"status": stringProperty("only cards in this status, e.g. open or in_progress"),
+		"label":  stringProperty("only cards with this label"),
+		"parent": stringProperty("only children of this card ID"),
+		"ready":  map[string]any{"type": "boolean", "description": "only cards ready to work on"},
+	}},
+}, {
+	Name:        toolCardsShow,
+	Description: "Show one card as JSON: description, comments, dependencies and parent.",
+	InputSchema: cardIDSchema(nil),
+}, {
+	Name:        toolCardsCreate,
+	Description: "Create a card. Labels, blocks, blocked_by and approve are for the owner token only; the station refuses them otherwise and its refusal is returned verbatim.",
+	InputSchema: map[string]any{"type": "object", "required": []string{"title", "type", "priority"}, "properties": map[string]any{
+		"title":       stringProperty("card title"),
+		"description": stringProperty("card description"),
+		"type":        stringProperty("card type, e.g. task, bug or epic"),
+		"priority":    map[string]any{"type": "integer", "description": "priority, 0 highest"},
+		"parent":      stringProperty("parent card ID"),
+		"acceptance":  stringProperty("acceptance criteria"),
+		"labels":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "labels to set (owner only)"},
+		"blocks":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "card IDs the new card blocks (owner only)"},
+		"blocked_by":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "card IDs that block the new card (owner only)"},
+		"approve":     map[string]any{"type": "boolean", "description": "put the new card on the line as the owner's approval (owner only)"},
+	}},
+}, {
+	Name:        toolCardsComment,
+	Description: "Add a comment to a card. The viceroy may comment on any card, other roles on their own; the station's refusal is returned verbatim.",
+	InputSchema: cardIDSchema(map[string]any{"text": stringProperty("comment text")}, "text"),
+}, {
+	Name:        toolCardsClose,
+	Description: "Close a card with a reason. A maker closes only a card its station holds, the owner any card; the station's refusal is returned verbatim.",
+	InputSchema: cardIDSchema(map[string]any{"reason": stringProperty("why the card is closed")}),
+}, {
+	Name:        toolCardsOffer,
+	Description: "Offer a card to the line or propose it (viceroy only; any other token gets the station's 403 verbatim).",
+	InputSchema: cardIDSchema(nil),
 }, {
 	Name:        toolCardsLabelAdd,
 	Description: "Add a label to a card. The station refuses labels the caller may not set and its refusal is returned verbatim.",
@@ -271,6 +339,21 @@ func (s *Server) call(ctx context.Context, req message) response {
 			TTL     string `json:"ttl"`
 			Repo    string `json:"repo"`
 			TOML    string `json:"toml"`
+
+			Status      string   `json:"status"`
+			Parent      string   `json:"parent"`
+			Ready       bool     `json:"ready"`
+			Text        string   `json:"text"`
+			Reason      string   `json:"reason"`
+			Title       string   `json:"title"`
+			Description string   `json:"description"`
+			Type        string   `json:"type"`
+			Priority    int      `json:"priority"`
+			Acceptance  string   `json:"acceptance"`
+			Labels      []string `json:"labels"`
+			Blocks      []string `json:"blocks"`
+			BlockedBy   []string `json:"blocked_by"`
+			Approve     bool     `json:"approve"`
 		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(req.Params, &params); err != nil {
@@ -286,6 +369,38 @@ func (s *Server) call(ctx context.Context, req message) response {
 		data, err = s.Line.Events(ctx, args.Since, args.Card, args.Station)
 	case toolLineLogs:
 		data, err = s.Line.Logs(ctx, args.Since, args.Station)
+	case toolCardsList:
+		// Card JSON is returned as the text itself, not encoded again.
+		return rawResult(req.ID)(s.Cards.CardsList(ctx, station.ListFilter{Status: args.Status, Label: args.Label, Parent: args.Parent, Ready: args.Ready}))
+	case toolCardsShow, toolCardsOffer, toolCardsClose, toolCardsComment:
+		if args.ID == "" {
+			return errorResponse(req.ID, codeInvalidParams, params.Name+" needs id")
+		}
+		switch params.Name {
+		case toolCardsShow:
+			return rawResult(req.ID)(s.Cards.CardShow(ctx, args.ID))
+		case toolCardsOffer:
+			return rawResult(req.ID)(s.Cards.CardOffer(ctx, args.ID))
+		case toolCardsClose:
+			if err := s.Cards.CardClose(ctx, args.ID, args.Reason); err != nil {
+				return toolResult(req.ID, true, err.Error())
+			}
+			return toolResult(req.ID, false, "ok")
+		default:
+			if args.Text == "" {
+				return errorResponse(req.ID, codeInvalidParams, params.Name+" needs text")
+			}
+			return rawResult(req.ID)(s.Cards.CardComment(ctx, args.ID, args.Text))
+		}
+	case toolCardsCreate:
+		if args.Title == "" || args.Type == "" {
+			return errorResponse(req.ID, codeInvalidParams, params.Name+" needs title and type")
+		}
+		return rawResult(req.ID)(s.Cards.CardCreate(ctx, station.NewCard{
+			Title: args.Title, Description: args.Description, Type: args.Type, Priority: args.Priority,
+			Parent: args.Parent, Acceptance: args.Acceptance,
+			Labels: args.Labels, Blocks: args.Blocks, BlockedBy: args.BlockedBy, Approve: args.Approve,
+		}))
 	case toolCardsLabelAdd, toolCardsLabelRemove:
 		if args.ID == "" || args.Label == "" {
 			return errorResponse(req.ID, codeInvalidParams, params.Name+" needs id and label")
@@ -353,6 +468,17 @@ func (s *Server) call(ctx context.Context, req message) response {
 		return toolResult(req.ID, true, fmt.Sprintf("encode %s: %v", params.Name, err))
 	}
 	return toolResult(req.ID, false, string(encoded))
+}
+
+// rawResult turns a station call returning JSON bytes into a tool result that
+// carries the bytes as text, or the station's error verbatim.
+func rawResult(id json.RawMessage) func([]byte, error) response {
+	return func(body []byte, err error) response {
+		if err != nil {
+			return toolResult(id, true, err.Error())
+		}
+		return toolResult(id, false, string(body))
+	}
 }
 
 func toolResult(id json.RawMessage, isError bool, text string) response {

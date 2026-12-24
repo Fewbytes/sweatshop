@@ -95,6 +95,61 @@ func (f *fakeLabels) CardLabels(_ context.Context, _ string, change station.Labe
 	return nil
 }
 
+// fakeCards is a card store whose offer is viceroy-only like the station's:
+// offerErr is the 403 an owner token gets.
+type fakeCards struct {
+	filter   station.ListFilter
+	created  station.NewCard
+	comments map[string][]string
+	closed   map[string]string
+	offered  []string
+	offerErr error
+}
+
+func (f *fakeCards) CardsList(_ context.Context, filter station.ListFilter) ([]byte, error) {
+	f.filter = filter
+	return []byte(`[{"id":"x-1"}]`), nil
+}
+
+func (f *fakeCards) CardShow(_ context.Context, id string) ([]byte, error) {
+	return []byte(`{"id":"` + id + `"}`), nil
+}
+
+func (f *fakeCards) CardCreate(_ context.Context, nc station.NewCard) ([]byte, error) {
+	f.created = nc
+	return []byte(`{"id":"x-2"}`), nil
+}
+
+func (f *fakeCards) CardComment(_ context.Context, id, text string) ([]byte, error) {
+	f.comments[id] = append(f.comments[id], text)
+	return []byte(`{"id":"c-1"}`), nil
+}
+
+func (f *fakeCards) CardClose(_ context.Context, id, reason string) error {
+	f.closed[id] = reason
+	return nil
+}
+
+func (f *fakeCards) CardOffer(_ context.Context, id string) ([]byte, error) {
+	if f.offerErr != nil {
+		return nil, f.offerErr
+	}
+	f.offered = append(f.offered, id)
+	return []byte(`{"offered":"` + id + `"}`), nil
+}
+
+func newFakeCards() *fakeCards {
+	return &fakeCards{comments: map[string][]string{}, closed: map[string]string{}}
+}
+
+// toolText calls a tool and returns its isError flag and text.
+func (s *session) toolText(name, arguments string) (bool, string) {
+	s.t.Helper()
+	reply := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + name + `","arguments":` + arguments + `}}`)
+	res := reply["result"].(map[string]any)
+	return res["isError"].(bool), res["content"].([]any)[0].(map[string]any)["text"].(string)
+}
+
 // session runs a Server over pipes and exchanges one request per call.
 type session struct {
 	t   *testing.T
@@ -180,7 +235,7 @@ func TestServerHandshakeListsTools(t *testing.T) {
 	for _, tool := range tools {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	want := "line_status,line_events,line_logs,cards_label_add,cards_label_remove,reports_list,reports_get,reports_presign,line_dolt_sync,line_sync_master,constitution_get,constitution_log,constitution_propose"
+	want := "line_status,line_events,line_logs,cards_list,cards_show,cards_create,cards_comment,cards_close,cards_offer,cards_label_add,cards_label_remove,reports_list,reports_get,reports_presign,line_dolt_sync,line_sync_master,constitution_get,constitution_log,constitution_propose"
 	if got := strings.Join(names, ","); got != want {
 		t.Fatalf("tools = %s, want %s", got, want)
 	}
@@ -468,5 +523,64 @@ func TestConstitutionProposeToolRejectsMissingToml(t *testing.T) {
 	}
 	if len(fake.proposals) != 0 {
 		t.Fatalf("proposals = %q, want none", fake.proposals)
+	}
+}
+
+func TestCardsToolsReachTheStationAndReturnItsJSON(t *testing.T) {
+	cards := newFakeCards()
+	s := startSessionWith(t, &Server{Cards: cards})
+
+	for _, tc := range []struct{ tool, args, want string }{
+		{"cards_list", `{"status":"open","label":"line","parent":"x-0","ready":true}`, `[{"id":"x-1"}]`},
+		{"cards_show", `{"id":"x-1"}`, `{"id":"x-1"}`},
+		{"cards_create", `{"title":"T","type":"task","priority":2,"parent":"x-0","labels":["line"],"approve":true}`, `{"id":"x-2"}`},
+		{"cards_comment", `{"id":"x-1","text":"hello"}`, `{"id":"c-1"}`},
+		{"cards_close", `{"id":"x-1","reason":"done"}`, "ok"},
+		{"cards_offer", `{"id":"x-1"}`, `{"offered":"x-1"}`},
+	} {
+		if isErr, text := s.toolText(tc.tool, tc.args); isErr || text != tc.want {
+			t.Errorf("%s = (isError %v, %q), want %q", tc.tool, isErr, text, tc.want)
+		}
+	}
+
+	if want := (station.ListFilter{Status: "open", Label: "line", Parent: "x-0", Ready: true}); cards.filter != want {
+		t.Errorf("list filter = %+v, want %+v", cards.filter, want)
+	}
+	nc := cards.created
+	if nc.Title != "T" || nc.Type != "task" || nc.Priority != 2 || nc.Parent != "x-0" || len(nc.Labels) != 1 || !nc.Approve {
+		t.Errorf("created = %+v", nc)
+	}
+	if got := cards.comments["x-1"]; len(got) != 1 || got[0] != "hello" {
+		t.Errorf("comments = %v", got)
+	}
+	if cards.closed["x-1"] != "done" || len(cards.offered) != 1 {
+		t.Errorf("closed = %v, offered = %v", cards.closed, cards.offered)
+	}
+}
+
+func TestCardsOfferReturnsStation403Verbatim(t *testing.T) {
+	cards := newFakeCards()
+	cards.offerErr = errors.New("403 offer is viceroy only")
+	s := startSessionWith(t, &Server{Cards: cards})
+
+	isErr, text := s.toolText("cards_offer", `{"id":"x-1"}`)
+	if !isErr || text != "403 offer is viceroy only" {
+		t.Fatalf("cards_offer = (isError %v, %q), want the station's 403", isErr, text)
+	}
+}
+
+func TestCardsToolsRejectMissingArguments(t *testing.T) {
+	s := startSessionWith(t, &Server{Cards: newFakeCards()})
+	for tool, args := range map[string]string{
+		"cards_show":    `{}`,
+		"cards_offer":   `{}`,
+		"cards_close":   `{}`,
+		"cards_comment": `{"id":"x-1"}`,
+		"cards_create":  `{"title":"T"}`,
+	} {
+		reply := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + tool + `","arguments":` + args + `}}`)
+		if got := reply["error"].(map[string]any)["code"]; got != float64(codeInvalidParams) {
+			t.Errorf("%s error code = %v, want %d", tool, got, codeInvalidParams)
+		}
 	}
 }
