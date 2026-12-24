@@ -268,11 +268,11 @@ type InboxMessage struct {
 }
 
 // Channel polls the line's Discord channel into an inbox and applies the
-// king's commands. Only the author ID decides who is the king.
+// kings' commands. Only the author ID decides who is a king.
 type Channel struct {
 	Dir       string // <line dir>/channel
 	ChannelID string
-	King      string // sovereign Discord user ID; "" means no king
+	Kings     []string // sovereign Discord user IDs; empty means no king
 	Discord   Discord
 	Cards     Cards // nil: approve replies that cards are off
 	// Epics records the epics the king approves. Nil: approval is not recorded.
@@ -304,6 +304,20 @@ type Channel struct {
 	loaded     bool
 }
 
+func kingIDs(c constitution.Constitution) []string {
+	var ids []string
+	for _, s := range c.Sovereigns() {
+		ids = append(ids, s.Discord)
+	}
+	return ids
+}
+
+// isKing reports whether a Discord user ID belongs to a sovereign. An empty
+// ID is never a king.
+func (c *Channel) isKing(userID string) bool {
+	return userID != "" && slices.Contains(c.Kings, userID)
+}
+
 // OpenChannel builds the channel for a line directory. It returns nil (the
 // channel is off) when the constitution has no channel or discord.cred is
 // missing.
@@ -319,7 +333,7 @@ func OpenChannel(lineDir string, c constitution.Constitution, cards Cards) (*Cha
 		return nil, err
 	}
 	ch := &Channel{
-		Dir: filepath.Join(lineDir, "channel"), ChannelID: c.Channel.Channel, King: c.Sovereign.Discord,
+		Dir: filepath.Join(lineDir, "channel"), ChannelID: c.Channel.Channel, Kings: kingIDs(c),
 		Discord: HTTPDiscord{Token: token}, Cards: cards,
 	}
 	if c.Channel.Transport == constitution.TransportGateway {
@@ -449,7 +463,7 @@ func (c *Channel) deliver(ctx context.Context, m DiscordMessage) error {
 	}
 	if m.Author.ID != c.me {
 		im := InboxMessage{ID: m.ID, Author: m.Author.Username, AuthorID: m.Author.ID, Principal: "unknown", Text: m.Content, TS: m.Timestamp}
-		if c.King != "" && m.Author.ID == c.King {
+		if c.isKing(m.Author.ID) {
 			im.Principal = "king"
 		}
 		if err := c.append(im); err != nil {
@@ -567,7 +581,7 @@ func (c *Channel) approveCard(ctx context.Context, id, via string) string {
 
 func (c *Channel) approveDeploy(ctx context.Context, m InboxMessage, short string) {
 	// Defence in depth: Poll only calls command for the king.
-	if c.King == "" || m.AuthorID != c.King {
+	if !c.isKing(m.AuthorID) {
 		return
 	}
 	if c.Deploy == nil {
@@ -585,7 +599,7 @@ func (c *Channel) approveDeploy(ctx context.Context, m InboxMessage, short strin
 
 func (c *Channel) approveWorkload(ctx context.Context, m InboxMessage, id string) {
 	// Defence in depth: Poll only calls command for the king.
-	if c.King == "" || m.AuthorID != c.King {
+	if !c.isKing(m.AuthorID) {
 		return
 	}
 	if c.Workload == nil {
@@ -602,7 +616,7 @@ func (c *Channel) approveWorkload(ctx context.Context, m InboxMessage, id string
 
 func (c *Channel) approveConstitution(ctx context.Context, m InboxMessage, num string) {
 	// Defence in depth: Poll only calls command for the king.
-	if c.King == "" || m.AuthorID != c.King {
+	if !c.isKing(m.AuthorID) {
 		return
 	}
 	n, _ := strconv.Atoi(num)

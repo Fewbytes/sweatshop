@@ -23,7 +23,7 @@ exists only on paper.
 
 | Who | Responsibility | Powers |
 |---|---|---|
-| **King** (sovereign; today `nukemberg`) | Sets the goals and the law. Approves cards the viceroy may not offer alone, constitution changes, and releases. | Every power. A decision counts only when the king's own authenticated message on the channel carries it; the viceroy's word that "the king said yes" never does. |
+| **King** (sovereign; a line may list several co-kings, each with the same authority; today `nukemberg`) | Sets the goals and the law. Approves cards the viceroy may not offer alone, constitution changes, and releases. | Every power. A decision counts only when the king's own authenticated message on the channel carries it; the viceroy's word that "the king said yes" never does. |
 | **Owner** (whoever runs the host) | Operates the line: creates the line directory, registers stations and keys, deploys and restarts services, holds the credentials. | Host access. Today the owner and the king are the same person. Owner work that should be automated becomes cards for the line. |
 | **Other principals** | None yet. | Only what the constitution grants them under `governance`. |
 

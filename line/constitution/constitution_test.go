@@ -271,7 +271,12 @@ types = ["bug"]
 offer = "line"
 parent = "sweatshop-0mw.2"
 `, ""},
-		{"bad discord", "[sovereign]\nname=\"k\"\ndiscord=\"abc\"\n", "sovereign.discord"},
+		{"bad discord", "[sovereign]\nname=\"k\"\ndiscord=\"abc\"\n", "want a Discord user ID"},
+		{"co-sovereigns", "[sovereign]\nname=\"a\"\ndiscord=\"1\"\n[[co_sovereign]]\nname=\"b\"\ndiscord=\"2\"\n", ""},
+		{"co-sovereign without sovereign", "[[co_sovereign]]\nname=\"b\"\ndiscord=\"2\"\n", ""},
+		{"co-sovereign non-numeric", "[sovereign]\nname=\"a\"\ndiscord=\"1\"\n[[co_sovereign]]\nname=\"b\"\ndiscord=\"x2\"\n", "want a Discord user ID"},
+		{"co-sovereign duplicates sovereign", "[sovereign]\nname=\"a\"\ndiscord=\"1\"\n[[co_sovereign]]\nname=\"b\"\ndiscord=\"1\"\n", "listed twice"},
+		{"co-sovereigns duplicate each other", "[[co_sovereign]]\nname=\"a\"\ndiscord=\"2\"\n[[co_sovereign]]\nname=\"b\"\ndiscord=\"2\"\n", "listed twice"},
 		{"bad kind", "[channel]\nkind=\"slack\"\nchannel=\"1\"\n", "channel.kind"},
 		{"bad transport", "[channel]\nkind=\"discord\"\nchannel=\"1\"\ntransport=\"smoke\"\n", "channel.transport"},
 		{"bad channel", "[channel]\nkind=\"discord\"\nchannel=\"x\"\n", "channel.channel"},

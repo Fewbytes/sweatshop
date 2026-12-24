@@ -63,7 +63,14 @@ The constitution grows three sections:
 ```toml
 [sovereign]
 name = "nukemberg"
-discord = "477116424171814945"      # Discord user ID; the only king identity
+discord = "477116424171814945"      # Discord user ID of a king
+
+# Optional co-kings, one table each. Every listed ID holds full king authority;
+# one king's word is enough, including for changes to this list. Duplicate or
+# non-numeric IDs are rejected.
+[[co_sovereign]]
+name = "keren404"
+discord = "746095079550091374"
 
 [channel]
 kind = "discord"
@@ -90,7 +97,7 @@ succession = true                   # may request its own succession
 ```
 
 - **A king's decision** reaches the line only as a channel message whose
-  author ID equals `sovereign.discord`. The checking is done by `line serve`,
+  author ID equals `sovereign.discord` or a `co_sovereign.discord`. The checking is done by `line serve`,
   not by the viceroy. The grammar is mechanical: a message from the king
   matching `^approve (<card id>)$` labels that card `line` and comments with
   the Discord message ID. The viceroy may suggest the words to type; it can

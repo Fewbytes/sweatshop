@@ -31,9 +31,13 @@ type Constitution struct {
 	Guards Guards `toml:"guards"`
 	// Optional: absent means no king channel, no delegations, no succession.
 	Sovereign Sovereign `toml:"sovereign"`
-	Channel   Channel   `toml:"channel"`
-	Viceroy   Viceroy   `toml:"viceroy"`
-	Cards     Cards     `toml:"cards"`
+	// Optional: further kings beside Sovereign, as [[co_sovereign]] tables.
+	// Each holds the same authority; one king's word is enough for everything,
+	// including proposals that change this list.
+	CoSovereigns []Sovereign `toml:"co_sovereign,omitempty"`
+	Channel      Channel     `toml:"channel"`
+	Viceroy      Viceroy     `toml:"viceroy"`
+	Cards        Cards       `toml:"cards"`
 	// Optional: absent means the default CI-time targets.
 	CITime CITime `toml:"ci_time"`
 	// Optional: absent means no token limits.
@@ -155,11 +159,20 @@ func (c Cards) CommentCapOrDefault() int {
 	return c.CommentCap
 }
 
-// Sovereign is the king: the only identity whose channel messages carry
+// Sovereign is a king: one of the identities whose channel messages carry
 // authority. Discord is a Discord user ID.
 type Sovereign struct {
 	Name    string `toml:"name"`
 	Discord string `toml:"discord"`
+}
+
+// Sovereigns lists every king: Sovereign (when set) then CoSovereigns.
+func (c Constitution) Sovereigns() []Sovereign {
+	var all []Sovereign
+	if c.Sovereign != (Sovereign{}) {
+		all = append(all, c.Sovereign)
+	}
+	return append(all, c.CoSovereigns...)
 }
 
 // Channel is where the king and the viceroy talk.
@@ -317,9 +330,16 @@ func (c Constitution) validateGovernance() error {
 			return fmt.Errorf("cards.needs_timeout %q: want a positive duration like 24h", c.Cards.NeedsTimeout)
 		}
 	}
-	s, ch := c.Sovereign, c.Channel
-	if s != (Sovereign{}) && !digits.MatchString(s.Discord) {
-		return fmt.Errorf("sovereign.discord %q: want a Discord user ID (digits only)", s.Discord)
+	ch := c.Channel
+	seenKings := map[string]bool{}
+	for _, s := range c.Sovereigns() {
+		if !digits.MatchString(s.Discord) {
+			return fmt.Errorf("sovereign %q discord %q: want a Discord user ID (digits only)", s.Name, s.Discord)
+		}
+		if seenKings[s.Discord] {
+			return fmt.Errorf("sovereign %q: Discord user ID %s is listed twice; list each king once", s.Name, s.Discord)
+		}
+		seenKings[s.Discord] = true
 	}
 	if ch != (Channel{}) {
 		if ch.Kind != "discord" {

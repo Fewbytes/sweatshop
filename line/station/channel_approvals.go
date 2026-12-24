@@ -91,7 +91,7 @@ func (c *Channel) gatewayReaction(ctx context.Context, raw json.RawMessage) {
 		log.Printf("channel: gateway reaction: %v", err)
 		return
 	}
-	if c.King == "" || r.UserID != c.King || r.ChannelID != c.ChannelID || r.Emoji.Name != approveEmoji {
+	if !c.isKing(r.UserID) || r.ChannelID != c.ChannelID || r.Emoji.Name != approveEmoji {
 		return
 	}
 	post, err := c.Discord.Message(ctx, c.ChannelID, r.MessageID)
@@ -155,7 +155,7 @@ func (c *Channel) gatewayInteraction(ctx context.Context, raw json.RawMessage) {
 	if userID == "" {
 		userID = in.User.ID
 	}
-	if c.King == "" || userID != c.King || in.ChannelID != c.ChannelID {
+	if !c.isKing(userID) || in.ChannelID != c.ChannelID {
 		return
 	}
 	switch in.Data.Name {

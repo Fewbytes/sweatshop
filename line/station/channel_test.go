@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -80,7 +81,7 @@ func newChan(t *testing.T, cards Cards) (*Channel, *fakeDiscordServer) {
 	ts := httptest.NewServer(fd)
 	t.Cleanup(ts.Close)
 	return &Channel{
-		Dir: filepath.Join(t.TempDir(), "channel"), ChannelID: "555", King: kingID,
+		Dir: filepath.Join(t.TempDir(), "channel"), ChannelID: "555", Kings: []string{kingID},
 		Discord: HTTPDiscord{Base: ts.URL, Token: "tok"}, Cards: cards,
 	}, fd
 }
@@ -119,7 +120,7 @@ func TestChannelPollInboxAndPrincipals(t *testing.T) {
 		t.Fatalf("posted %v auth %q", fd.posted, fd.auth)
 	}
 	// A restart does not replay: the saved id survives.
-	ch2 := &Channel{Dir: ch.Dir, ChannelID: "555", King: kingID, Discord: ch.Discord}
+	ch2 := &Channel{Dir: ch.Dir, ChannelID: "555", Kings: []string{kingID}, Discord: ch.Discord}
 	if err := ch2.Poll(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +188,7 @@ func TestChannelApproveFailureAndNoKing(t *testing.T) {
 	}
 	// No sovereign configured: nobody is the king, not even an empty author.
 	ch2, fd2 := newChan(t, &fakeCards{})
-	ch2.King = ""
+	ch2.Kings = nil
 	fd2.add("1", "5", "x")
 	_ = ch2.Poll(ctx)
 	fd2.add("2", "5", "approve x-1")
@@ -315,7 +316,7 @@ func TestOpenChannel(t *testing.T) {
 	}
 	_ = os.Chmod(cred, 0o600)
 	ch, err := OpenChannel(dir, c, nil)
-	if err != nil || ch == nil || ch.King != kingID || ch.ChannelID != "555" || ch.Discord.(HTTPDiscord).Token != "secret" {
+	if err != nil || ch == nil || !slices.Equal(ch.Kings, []string{kingID}) || ch.ChannelID != "555" || ch.Discord.(HTTPDiscord).Token != "secret" {
 		t.Fatalf("%+v %v", ch, err)
 	}
 }

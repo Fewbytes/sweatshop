@@ -166,7 +166,7 @@ func newGatewayChan(t *testing.T, cards Cards) (*Channel, *fakeGateway) {
 	t.Cleanup(ts.Close)
 	fg.url = "ws" + strings.TrimPrefix(ts.URL, "http")
 	ch := &Channel{
-		Dir: filepath.Join(t.TempDir(), "channel"), ChannelID: "555", King: kingID,
+		Dir: filepath.Join(t.TempDir(), "channel"), ChannelID: "555", Kings: []string{kingID},
 		Discord: HTTPDiscord{Base: ts.URL, Token: "tok"}, Cards: cards,
 		Gateway:  &Gateway{Token: "tok", Backoff: 5 * time.Millisecond},
 		Interval: 10 * time.Millisecond,
