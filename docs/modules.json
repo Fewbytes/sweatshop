@@ -1647,11 +1647,12 @@
       "purpose": "Package maker runs a Maker station: a host-side loop that takes a ready"
     },
     "line/mcpserver": {
-      "entry_point_count": 3,
+      "entry_point_count": 4,
       "entry_points": [
         "LabelSource",
         "LineSource",
-        "Server"
+        "Server",
+        "SyncSource"
       ],
       "hidden_coupling_ratio": 0.0,
       "hotspot_rank": 38,

@@ -46,11 +46,20 @@ type LabelSource interface {
 	CardLabels(ctx context.Context, id string, change station.LabelChange) error
 }
 
+// SyncSource is the station API behind line_dolt_sync and line_sync_master;
+// station.Client implements it. The station limits Dolt syncs to one a minute
+// and the tools return that refusal verbatim.
+type SyncSource interface {
+	DoltSync(ctx context.Context) (station.DoltSyncResult, error)
+	SyncMaster(ctx context.Context, repoDir string) (string, error)
+}
+
 // Server serves MCP requests, one JSON object per line, for one station
 // client.
 type Server struct {
 	Line   LineSource
 	Labels LabelSource
+	Sync   SyncSource
 }
 
 type message struct {
@@ -88,6 +97,8 @@ const (
 	toolReportsList    = "reports_list"
 	toolReportsGet     = "reports_get"
 	toolReportsPresign = "reports_presign"
+	toolLineDoltSync   = "line_dolt_sync"
+	toolLineSyncMaster = "line_sync_master"
 )
 
 func stringProperty(description string) map[string]any {
@@ -151,6 +162,18 @@ var toolList = []toolInfo{{
 		"key": stringProperty("kaizen report key as returned by reports_list"),
 		"ttl": stringProperty("link lifetime, e.g. 15m; default the constitution's maximum"),
 	}},
+}, {
+	Name:        toolLineDoltSync,
+	Description: "Pull the card database from its Dolt upstream, then push the line's writes (viceroy only). The station allows one a minute; its refusal is returned verbatim.",
+	InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+}, {
+	Name:        toolLineSyncMaster,
+	Description: "Refresh a clone to the line's current master (viceroy only). The clone's working tree is replaced, so it must not hold edits worth keeping.",
+	InputSchema: map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"repo": stringProperty("path of the clone to refresh")},
+		"required":   []string{"repo"},
+	},
 }}
 
 // Serve answers requests from in until it closes. A malformed line gets a
@@ -206,6 +229,7 @@ func (s *Server) call(ctx context.Context, req message) response {
 			Prefix  string `json:"prefix"`
 			Key     string `json:"key"`
 			TTL     string `json:"ttl"`
+			Repo    string `json:"repo"`
 		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(req.Params, &params); err != nil {
@@ -250,6 +274,16 @@ func (s *Server) call(ctx context.Context, req message) response {
 			}
 		}
 		data, err = s.Line.PresignReport(ctx, args.Key, ttl)
+	case toolLineDoltSync:
+		data, err = s.Sync.DoltSync(ctx)
+	case toolLineSyncMaster:
+		if args.Repo == "" {
+			return errorResponse(req.ID, codeInvalidParams, params.Name+" needs repo")
+		}
+		var master string
+		if master, err = s.Sync.SyncMaster(ctx, args.Repo); err == nil {
+			data = map[string]string{"master": master}
+		}
 	default:
 		return errorResponse(req.ID, codeMethodNotFound, "unknown tool: "+params.Name)
 	}

@@ -173,7 +173,7 @@ func TestServerHandshakeListsTools(t *testing.T) {
 	for _, tool := range tools {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	want := "line_status,line_events,line_logs,cards_label_add,cards_label_remove,reports_list,reports_get,reports_presign"
+	want := "line_status,line_events,line_logs,cards_label_add,cards_label_remove,reports_list,reports_get,reports_presign,line_dolt_sync,line_sync_master"
 	if got := strings.Join(names, ","); got != want {
 		t.Fatalf("tools = %s, want %s", got, want)
 	}
@@ -348,5 +348,61 @@ func TestReportsGetReportsMissingObjectVerbatim(t *testing.T) {
 	res := s.call(`{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"reports_get","arguments":{"key":"nope"}}}`)["result"].(map[string]any)
 	if res["isError"] != true || res["content"].([]any)[0].(map[string]any)["text"] != "404 no object nope" {
 		t.Fatalf("result = %v, want isError with the station's message", res)
+	}
+}
+
+// fakeSync stands in for the station's sync routes, including its
+// one-Dolt-sync-a-minute limit.
+type fakeSync struct {
+	doltSynced bool
+	repos      []string
+}
+
+func (f *fakeSync) DoltSync(context.Context) (station.DoltSyncResult, error) {
+	if f.doltSynced {
+		return station.DoltSyncResult{}, errors.New("429 dolt sync ran 5s ago; retry in 55s")
+	}
+	f.doltSynced = true
+	return station.DoltSyncResult{Pull: "pulled", Push: "pushed"}, nil
+}
+
+func (f *fakeSync) SyncMaster(_ context.Context, repoDir string) (string, error) {
+	f.repos = append(f.repos, repoDir)
+	return "abc123", nil
+}
+
+func toolTextAndError(reply map[string]any) (string, bool) {
+	res := reply["result"].(map[string]any)
+	return res["content"].([]any)[0].(map[string]any)["text"].(string), res["isError"].(bool)
+}
+
+func TestSyncToolsTriggerDoltAndMasterSync(t *testing.T) {
+	sync := &fakeSync{}
+	s := startSessionWith(t, &Server{Sync: sync})
+
+	dolt := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"line_dolt_sync","arguments":{}}}`)
+	if text, isErr := toolTextAndError(dolt); isErr || text != `{"pull":"pulled","push":"pushed"}` {
+		t.Fatalf("line_dolt_sync = %q (isError %v)", text, isErr)
+	}
+	master := s.call(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"line_sync_master","arguments":{"repo":"/clone"}}}`)
+	if text, isErr := toolTextAndError(master); isErr || text != `{"master":"abc123"}` || len(sync.repos) != 1 || sync.repos[0] != "/clone" {
+		t.Fatalf("line_sync_master = %q (isError %v), repos %v", text, isErr, sync.repos)
+	}
+}
+
+func TestDoltSyncToolReturnsRateLimitVerbatim(t *testing.T) {
+	s := startSessionWith(t, &Server{Sync: &fakeSync{doltSynced: true}})
+	reply := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"line_dolt_sync","arguments":{}}}`)
+	want := "429 dolt sync ran 5s ago; retry in 55s"
+	if text, isErr := toolTextAndError(reply); !isErr || text != want {
+		t.Fatalf("result = %q (isError %v), want error %q", text, isErr, want)
+	}
+}
+
+func TestSyncMasterToolRejectsMissingRepo(t *testing.T) {
+	s := startSessionWith(t, &Server{Sync: &fakeSync{}})
+	reply := s.call(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"line_sync_master","arguments":{}}}`)
+	if got := reply["error"].(map[string]any)["code"]; got != float64(codeInvalidParams) {
+		t.Fatalf("error code = %v, want %d", got, codeInvalidParams)
 	}
 }
