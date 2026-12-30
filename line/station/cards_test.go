@@ -771,3 +771,17 @@ func TestViceroyCloseGrantExpiresAndRecordsConstitutionVersion(t *testing.T) {
 		t.Fatalf("expired grant: %v", err)
 	}
 }
+
+func TestOwnerOffersCardLikeViceroy(t *testing.T) {
+	f := &fakeCards{show: `{"issue_type":"feature"}`}
+	srv, ts, _, _ := cardsRig(t, f)
+	srv.Stations = append(srv.Stations, &Station{Name: "k", Role: ownerRole, Token: "kt"})
+	out, err := Client{URL: ts.URL, Token: "kt"}.CardOffer(context.Background(), "x-1")
+	var got Offer
+	if err != nil || json.Unmarshal(out, &got) != nil || got.Offered || got.Label != LabelProposed {
+		t.Fatalf("owner offer: %s %v", out, err)
+	}
+	if len(f.labels) != 1 || f.labels[0] != LabelProposed {
+		t.Fatalf("owner offer labels %v, want [%s]", f.labels, LabelProposed)
+	}
+}

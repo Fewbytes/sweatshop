@@ -225,7 +225,7 @@ var toolList = []toolInfo{{
 	InputSchema: cardIDSchema(map[string]any{"reason": stringProperty("why the card is closed")}),
 }, {
 	Name:        toolCardsOffer,
-	Description: "Offer a card to the line or propose it (viceroy only; any other token gets the station's 403 verbatim).",
+	Description: "Offer a card to the line or propose it (viceroy and owner; any other token gets the station's 403 verbatim).",
 	InputSchema: cardIDSchema(nil),
 }, {
 	Name:        toolCardsLabelAdd,

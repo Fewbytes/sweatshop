@@ -76,8 +76,8 @@ Consequences:
 - **Tool lists are static.** Every group registers all its tools whatever the
   role, so the tool names stay literal and searchable. A tool the role may not
   call fails at the station with its 403 message, which tells the agent what to
-  do instead. Some tools are therefore owner-only in practice (for example card
-  `offer` is viceroy-only in `cardActions`); each tool's description says which
+  do instead. Some tools are therefore unusable by some roles in practice (for example card
+  `offer` is for the viceroy and owner only in `cardActions`); each tool's description says which
   roles the station accepts, and a test per tool proves the 403 reaches the
   caller unchanged.
 - **Tokens never appear in tool input, tool output, logs or errors.** The

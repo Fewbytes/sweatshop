@@ -127,7 +127,7 @@ argument, never through a shell.
 | `POST /v1/cards` | viceroy | create: title, description, type, priority, parent, acceptance |
 | `POST /v1/cards/{id}/comments` | viceroy | add a comment |
 | `POST /v1/cards/{id}/close` | viceroy | close a card a close delegation covers and that has a comment; 403 if not delegated, 409 if no comment (makers close their own claim through the same route) |
-| `POST /v1/cards/{id}/offer` | viceroy | label `line` if a delegation covers the card; else label `line-proposed`; the response says which |
+| `POST /v1/cards/{id}/offer` | viceroy, owner | label `line` if a delegation covers the card; else label `line-proposed`; the response says which |
 | `GET /v1/channel/inbox?after=<msg id>&wait=<dur>` | viceroy | messages since `after` (long-poll, at most 60 s); each carries `id, author, author_id, principal (king|unknown), text, ts` |
 | `POST /v1/channel/post` | viceroy | post text (≤ 2000 chars, split by the client) to the channel |
 | `POST /v1/channel/typing` | viceroy | show the bot as typing; the viceroy loop renews it while a run is in progress |

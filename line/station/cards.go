@@ -299,7 +299,7 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
 var cardActions = map[string][]string{
 	"comments": {viceroyRole, ownerRole, "maker", "andon", "kaizen", "gemba"},
 	"needs":    {"maker", "andon", "kaizen", "gemba"},
-	"offer":    {viceroyRole},
+	"offer":    {viceroyRole, ownerRole},
 	"claim":    {makerRole},
 	"close":    {makerRole, viceroyRole, ownerRole},
 	"release":  {makerRole},

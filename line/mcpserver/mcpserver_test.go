@@ -95,8 +95,8 @@ func (f *fakeLabels) CardLabels(_ context.Context, _ string, change station.Labe
 	return nil
 }
 
-// fakeCards is a card store whose offer is viceroy-only like the station's:
-// offerErr is the 403 an owner token gets.
+// fakeCards is a card store whose offer can be made to fail:
+// offerErr is the 403 a maker token gets.
 type fakeCards struct {
 	filter   station.ListFilter
 	created  station.NewCard
@@ -560,11 +560,11 @@ func TestCardsToolsReachTheStationAndReturnItsJSON(t *testing.T) {
 
 func TestCardsOfferReturnsStation403Verbatim(t *testing.T) {
 	cards := newFakeCards()
-	cards.offerErr = errors.New("403 offer is viceroy only")
+	cards.offerErr = errors.New("403 offer is not for makers")
 	s := startSessionWith(t, &Server{Cards: cards})
 
 	isErr, text := s.toolText("cards_offer", `{"id":"x-1"}`)
-	if !isErr || text != "403 offer is viceroy only" {
+	if !isErr || text != "403 offer is not for makers" {
 		t.Fatalf("cards_offer = (isError %v, %q), want the station's 403", isErr, text)
 	}
 }
