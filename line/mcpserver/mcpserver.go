@@ -59,6 +59,10 @@ type CardsSource interface {
 	CardComment(ctx context.Context, id, text string) ([]byte, error)
 	CardClose(ctx context.Context, id, reason string) error
 	CardOffer(ctx context.Context, id string) ([]byte, error)
+	CardApprove(ctx context.Context, id string) error
+	CardUpdate(ctx context.Context, id string, u station.CardUpdate) error
+	CardReopen(ctx context.Context, id, reason string) error
+	CardDepend(ctx context.Context, id, blocker string) error
 }
 
 // LabelSource is the station API write behind cards_label_add and
@@ -131,6 +135,10 @@ const (
 	toolCardsComment     = "cards_comment"
 	toolCardsClose       = "cards_close"
 	toolCardsOffer       = "cards_offer"
+	toolCardsApprove     = "cards_approve"
+	toolCardsUpdate      = "cards_update"
+	toolCardsReopen      = "cards_reopen"
+	toolCardsDepend      = "cards_depend"
 	toolCardsLabelAdd    = "cards_label_add"
 	toolCardsLabelRemove = "cards_label_remove"
 
@@ -227,6 +235,25 @@ var toolList = []toolInfo{{
 	Name:        toolCardsOffer,
 	Description: "Offer a card to the line or propose it (viceroy and owner; any other token gets the station's 403 verbatim).",
 	InputSchema: cardIDSchema(nil),
+}, {
+	Name:        toolCardsApprove,
+	Description: "Put a card on the line (owner only; any other token gets the station's 403 verbatim).",
+	InputSchema: cardIDSchema(nil),
+}, {
+	Name:        toolCardsUpdate,
+	Description: "Change a card's title and/or priority (owner only; any other token gets the station's 403 verbatim).",
+	InputSchema: cardIDSchema(map[string]any{
+		"title":    stringProperty("new title; omit to keep"),
+		"priority": map[string]any{"type": "integer", "description": "new priority, 0 highest; omit to keep"},
+	}),
+}, {
+	Name:        toolCardsReopen,
+	Description: "Reopen a closed card, recording a reason (owner only; any other token gets the station's 403 verbatim).",
+	InputSchema: cardIDSchema(map[string]any{"reason": stringProperty("why the card is reopened")}),
+}, {
+	Name:        toolCardsDepend,
+	Description: "Make a card depend on a blocker card (owner only; any other token gets the station's 403 verbatim).",
+	InputSchema: cardIDSchema(map[string]any{"blocker": stringProperty("ID of the card that blocks this one")}, "blocker"),
 }, {
 	Name:        toolCardsLabelAdd,
 	Description: "Add a label to a card. The station refuses labels the caller may not set and its refusal is returned verbatim.",
@@ -348,7 +375,8 @@ func (s *Server) call(ctx context.Context, req message) response {
 			Title       string   `json:"title"`
 			Description string   `json:"description"`
 			Type        string   `json:"type"`
-			Priority    int      `json:"priority"`
+			Priority    *int     `json:"priority"`
+			Blocker     string   `json:"blocker"`
 			Acceptance  string   `json:"acceptance"`
 			Labels      []string `json:"labels"`
 			Blocks      []string `json:"blocks"`
@@ -392,12 +420,44 @@ func (s *Server) call(ctx context.Context, req message) response {
 			}
 			return rawResult(req.ID)(s.Cards.CardComment(ctx, args.ID, args.Text))
 		}
+	case toolCardsApprove, toolCardsUpdate, toolCardsReopen, toolCardsDepend:
+		if args.ID == "" {
+			return errorResponse(req.ID, codeInvalidParams, params.Name+" needs id")
+		}
+		switch params.Name {
+		case toolCardsApprove:
+			err = s.Cards.CardApprove(ctx, args.ID)
+		case toolCardsUpdate:
+			if args.Title == "" && args.Priority == nil {
+				return errorResponse(req.ID, codeInvalidParams, params.Name+" needs title or priority")
+			}
+			update := station.CardUpdate{Priority: args.Priority}
+			if args.Title != "" {
+				update.Title = &args.Title
+			}
+			err = s.Cards.CardUpdate(ctx, args.ID, update)
+		case toolCardsReopen:
+			err = s.Cards.CardReopen(ctx, args.ID, args.Reason)
+		default:
+			if args.Blocker == "" {
+				return errorResponse(req.ID, codeInvalidParams, params.Name+" needs blocker")
+			}
+			err = s.Cards.CardDepend(ctx, args.ID, args.Blocker)
+		}
+		if err != nil {
+			return toolResult(req.ID, true, err.Error())
+		}
+		return toolResult(req.ID, false, "ok")
 	case toolCardsCreate:
 		if args.Title == "" || args.Type == "" {
 			return errorResponse(req.ID, codeInvalidParams, params.Name+" needs title and type")
 		}
+		priority := 0
+		if args.Priority != nil {
+			priority = *args.Priority
+		}
 		return rawResult(req.ID)(s.Cards.CardCreate(ctx, station.NewCard{
-			Title: args.Title, Description: args.Description, Type: args.Type, Priority: args.Priority,
+			Title: args.Title, Description: args.Description, Type: args.Type, Priority: priority,
 			Parent: args.Parent, Acceptance: args.Acceptance,
 			Labels: args.Labels, Blocks: args.Blocks, BlockedBy: args.BlockedBy, Approve: args.Approve,
 		}))
